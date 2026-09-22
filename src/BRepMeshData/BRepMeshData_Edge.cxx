@@ -85,10 +85,15 @@ const IMeshData::IPCurveHandle& BRepMeshData_Edge::GetPCurve (
   const TopAbs_Orientation   theOrientation) const
 {
   const IMeshData::ListOfInteger& aListOfPCurves = myPCurvesMap.Find (theDFace);
-  const IMeshData::IPCurveHandle& aPCurve1 = myPCurves (aListOfPCurves.First ());
-  return (aPCurve1->GetOrientation () == theOrientation) ?
-    aPCurve1 :
-    myPCurves (aListOfPCurves.Last ());
+  // invalid wire (with duplicated edges) might have more than 2 p-curves in the list,
+  // hence pick the one with desired orientation in the loop
+  for (const Standard_Integer aPCurveIt : aListOfPCurves)
+  {
+    const IMeshData::IPCurveHandle& aPCurve = myPCurves(aPCurveIt);
+    if (aPCurve->GetOrientation () == theOrientation)
+      return aPCurve;
+  }
+  return myPCurves(aListOfPCurves.First());
 }
 
 //=======================================================================

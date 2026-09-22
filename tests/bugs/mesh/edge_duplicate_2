@@ -1,0 +1,51 @@
+puts {
+# =============================================================================
+# Mesh - broken Poly_PolygonOnTriangulation is stored for invalid TopoDS_Wire
+# with duplicated TopoDS_Edge
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+
+plane pl 0 0 0 0 0 1
+mkface fbase pl
+
+# boundary segments of the right half-square [0.5..1]x[0..1] and the vertical slit at x = 0.5
+visoedge eb1 fbase 0   0   0.5
+uisoedge esl fbase 0.5 0   1
+visoedge et  fbase 1   0.5 1
+uisoedge er  fbase 1   1   0
+visoedge eb2 fbase 0   1   0.5
+visoedge eb3 fbase 0   0.5 0
+
+# wire walk: (0,0) -> (0.5,0), then along the slit up, down and up,
+# then (0.5,1) -> (1,1) -> (1,0) -> (0.5,0) -> (0,0).
+wire w eb1
+
+# the slit edge enters the wire three times: FORWARD, REVERSED, FORWARD
+add esl w
+treverse esl
+add esl w
+treverse esl
+add esl w
+
+add et  w
+add er  w
+add eb2 w
+add eb3 w
+
+mkface f pl w
+
+# the first pass creates the polygon on triangulation with zero node index
+incmesh f 0.5
+
+# the coarser second pass reuses the stored polygons
+incmesh f 2.0
+
+vinit View1
+# check that algorithms accessing Poly_PolygonOnTriangulation do not crash due to broken indexes
+vdisplay f -dispMode 0
+vfit
+vcomputehlr f h
+
+vdump ${imagedir}/${casename}.png

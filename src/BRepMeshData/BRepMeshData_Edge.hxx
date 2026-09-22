@@ -43,7 +43,8 @@ public:
     const IMeshData::IFacePtr& theDFace,
     const TopAbs_Orientation   theOrientation) Standard_OVERRIDE;
 
-  //! Returns pcurve for the specified discrete face.
+  //! Returns pcurve for the specified discrete face and orientation
+  //! or the first pcurve on that face in case of no orientation match.
   Standard_EXPORT virtual const IMeshData::IPCurveHandle& GetPCurve (
     const IMeshData::IFacePtr& theDFace,
     const TopAbs_Orientation   theOrientation) const Standard_OVERRIDE;
