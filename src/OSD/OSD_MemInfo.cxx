@@ -145,16 +145,50 @@ void OSD_MemInfo::Update()
 
   if (IsActive (MemHeapUsage))
   {
-    _HEAPINFO hinfo;
-    int heapstatus;
-    hinfo._pentry = NULL;
+    // lock the UCRT heap while walking through it
+    // (not very useful in case of MSVCRT which has its own heap manager)
+    struct HeapSentry
+    {
+      HeapSentry()
+      {
+        if (myHeap == nullptr)
+          return;
+
+        if (HeapLock(myHeap) == FALSE)
+          myHeap = nullptr;
+      }
+      ~HeapSentry()
+      {
+        if (myHeap == nullptr)
+          return;
+
+        HeapUnlock(myHeap);
+      }
+      HANDLE myHeap = (HANDLE)_get_heap_handle();
+    } aHeapSentry;
+
+    _HEAPINFO aHeapInfo = {};
+    int aHeapStatus = 0;
+    int* aPrevEntry = nullptr;
+    size_t aNbEntries = 0;
+
+    // safety limit to protect from infinite loop in case of a broken heap or OS bug;
+    // any real heap has far fewer entries
+    static constexpr size_t THE_MAX_HEAP_ENTRIES = 100 * 1000 * 1000;
 
     myCounters[MemHeapUsage] = 0;
-    while((heapstatus = _heapwalk(&hinfo)) == _HEAPOK)
+    while ((aHeapStatus = _heapwalk(&aHeapInfo)) == _HEAPOK)
     {
-      if (hinfo._useflag == _USEDENTRY)
+      if (aHeapInfo._pentry == aPrevEntry || ++aNbEntries >= THE_MAX_HEAP_ENTRIES)
       {
-        myCounters[MemHeapUsage] += hinfo._size;
+        myCounters[MemHeapUsage] = Standard_Size(-1);
+        break; // workaround for corrupted heap / Win11 bugs
+      }
+
+      aPrevEntry = aHeapInfo._pentry;
+      if (aHeapInfo._useflag == _USEDENTRY)
+      {
+        myCounters[MemHeapUsage] += aHeapInfo._size;
       }
     }
   }
