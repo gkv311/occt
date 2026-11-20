@@ -1777,6 +1777,8 @@ void ViewerTest::RemoveView (const TCollection_AsciiString& theViewName, const S
         const Handle(Aspect_DisplayConnection)& aDispCon = aCurrentContext->CurrentViewer()->Driver()->GetDisplayConnection();
         if (!aDispCon.IsNull() && aDispCon->FileDescriptor() != -1)
           Tcl_DeleteFileHandler(aDispCon->FileDescriptor());
+
+        SetDisplayConnection(Handle(Aspect_DisplayConnection)());
       #endif
       }
 
