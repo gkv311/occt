@@ -155,9 +155,6 @@ public:
   Standard_EXPORT void SetDimension (Standard_Integer theNewDx,
                                      Standard_Integer theNewDy);
 
-  //! Return window title.
-  Standard_EXPORT TCollection_AsciiString GetTitle() const;
-
   //! Set window title.
   Standard_EXPORT void SetTitle (const TCollection_AsciiString& theTitle);
 
