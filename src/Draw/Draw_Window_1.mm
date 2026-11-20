@@ -291,16 +291,6 @@ void Draw_Window::SetTitle (const TCollection_AsciiString& theTitle)
 }
 
 //=======================================================================
-//function : GetTitle
-//purpose  :
-//=======================================================================
-TCollection_AsciiString Draw_Window::GetTitle() const
-{
-  Standard_CString aTitle = [[myWindow title] UTF8String];
-  return TCollection_AsciiString (aTitle);
-}
-
-//=======================================================================
 //function :DefineColor
 //purpose  :
 //=======================================================================

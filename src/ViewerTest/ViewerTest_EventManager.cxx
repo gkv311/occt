@@ -946,7 +946,7 @@ void ViewerTest_EventManager::SetupWindowCallbacks (const Handle(Aspect_Window)&
     // X11
     Window anXWin = (Window )theWin->NativeHandle();
     Display* anXDisplay = (Display* )anXDispCon->GetDisplayAspect();
-    XSynchronize (anXDisplay, 1);
+    XSynchronize (anXDisplay, True);
 
     // X11 : For keyboard on SUN
     XWMHints aWmHints = {};
@@ -964,7 +964,9 @@ void ViewerTest_EventManager::SetupWindowCallbacks (const Handle(Aspect_Window)&
     Atom aDeleteWindowAtom = anXDispCon->GetAtom (Aspect_XA_DELETE_WINDOW);
     XSetWMProtocols (anXDisplay, anXWin, &aDeleteWindowAtom, 1);
 
-    XSynchronize (anXDisplay, 0);
+    const Bool toSync = ::getenv("CSF_GraphicSync") != nullptr
+                     || ::getenv("CALL_SYNCHRO_X")  != nullptr;
+    XSynchronize(anXDisplay, toSync);
   }
 #elif defined(__EMSCRIPTEN__)
   Handle(Wasm_Window) aWindow = Handle(Wasm_Window)::DownCast (theWin);
