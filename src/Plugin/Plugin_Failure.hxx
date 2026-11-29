@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Plugin_Failure
   #define Plugin_Failure_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Plugin_Failure(MESSAGE);
+    Standard_Raise_if_Extra(Plugin_Failure, CONDITION, MESSAGE)
 #else
   #define Plugin_Failure_Raise_if(CONDITION, MESSAGE)
 #endif

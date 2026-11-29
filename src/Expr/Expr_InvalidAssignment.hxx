@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Expr_InvalidAssignment
   #define Expr_InvalidAssignment_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Expr_InvalidAssignment(MESSAGE);
+    Standard_Raise_if_Extra(Expr_InvalidAssignment, CONDITION, MESSAGE)
 #else
   #define Expr_InvalidAssignment_Raise_if(CONDITION, MESSAGE)
 #endif

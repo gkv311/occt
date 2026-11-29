@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Draw_Failure
   #define Draw_Failure_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Draw_Failure(MESSAGE);
+    Standard_Raise_if_Extra(Draw_Failure, CONDITION, MESSAGE)
 #else
   #define Draw_Failure_Raise_if(CONDITION, MESSAGE)
 #endif

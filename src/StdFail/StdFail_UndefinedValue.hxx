@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_StdFail_UndefinedValue
   #define StdFail_UndefinedValue_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw StdFail_UndefinedValue(MESSAGE);
+    Standard_Raise_if_Extra(StdFail_UndefinedValue, CONDITION, MESSAGE)
 #else
   #define StdFail_UndefinedValue_Raise_if(CONDITION, MESSAGE)
 #endif

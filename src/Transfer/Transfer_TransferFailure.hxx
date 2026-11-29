@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Transfer_TransferFailure
   #define Transfer_TransferFailure_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Transfer_TransferFailure(MESSAGE);
+    Standard_Raise_if_Extra(Transfer_TransferFailure, CONDITION, MESSAGE)
 #else
   #define Transfer_TransferFailure_Raise_if(CONDITION, MESSAGE)
 #endif

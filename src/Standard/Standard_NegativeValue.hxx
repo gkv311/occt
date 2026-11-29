@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_NegativeValue
   #define Standard_NegativeValue_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_NegativeValue(MESSAGE);
+    Standard_Raise_if_Extra(Standard_NegativeValue, CONDITION, MESSAGE)
 #else
   #define Standard_NegativeValue_Raise_if(CONDITION, MESSAGE)
 #endif

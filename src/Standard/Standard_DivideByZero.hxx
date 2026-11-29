@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_DivideByZero
   #define Standard_DivideByZero_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_DivideByZero(MESSAGE);
+    Standard_Raise_if_Extra(Standard_DivideByZero, CONDITION, MESSAGE)
 #else
   #define Standard_DivideByZero_Raise_if(CONDITION, MESSAGE)
 #endif

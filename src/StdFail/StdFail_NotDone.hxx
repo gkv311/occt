@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_StdFail_NotDone
   #define StdFail_NotDone_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw StdFail_NotDone(MESSAGE);
+    Standard_Raise_if_Extra(StdFail_NotDone, CONDITION, MESSAGE)
 #else
   #define StdFail_NotDone_Raise_if(CONDITION, MESSAGE)
 #endif

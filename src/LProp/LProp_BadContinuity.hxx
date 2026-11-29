@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_LProp_BadContinuity
   #define LProp_BadContinuity_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw LProp_BadContinuity(MESSAGE);
+    Standard_Raise_if_Extra(LProp_BadContinuity, CONDITION, MESSAGE)
 #else
   #define LProp_BadContinuity_Raise_if(CONDITION, MESSAGE)
 #endif
