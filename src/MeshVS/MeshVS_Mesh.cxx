@@ -160,7 +160,7 @@ Standard_Boolean MeshVS_Mesh::AcceptDisplayMode (const Standard_Integer theMode)
 // Function : Compute
 // Purpose  :
 //================================================================
-void MeshVS_Mesh::Compute ( const Handle(PrsMgr_PresentationManager)& thePrsMgr,
+void MeshVS_Mesh::Compute ( const Handle(PrsMgr_PresentationManager)& ,
                             const Handle(Prs3d_Presentation)& thePresentation,
                             const Standard_Integer theMode )
 {
@@ -193,7 +193,6 @@ void MeshVS_Mesh::Compute ( const Handle(PrsMgr_PresentationManager)& thePrsMgr,
     if (!aBuilder.IsNull()
       && aBuilder->TestFlags (theMode))
     {
-      aBuilder->SetPresentationManager (thePrsMgr);
       if (hasNodes)
       {
         aBuilder->Build (thePresentation, aNodes, aNodesToExclude, Standard_False, theMode);

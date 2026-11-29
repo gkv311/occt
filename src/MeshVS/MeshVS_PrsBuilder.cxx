@@ -183,23 +183,3 @@ Handle (MeshVS_Drawer) MeshVS_PrsBuilder::Drawer () const
 {
   return myDrawer;
 }
-
-//================================================================
-// Function : SetPresentationManager
-// Purpose  : Set presentation manager. This method is used by 
-//            MeshVS_Mesh::Compute methodto assign presentation 
-//            manager to the builder. 
-//================================================================
-void MeshVS_PrsBuilder::SetPresentationManager( const Handle(PrsMgr_PresentationManager)& thePrsMgr )
-{
-  myPrsMgr = thePrsMgr;
-}
-
-//================================================================
-// Function : GetPresentationManager
-// Purpose  : Get presentation manager
-//================================================================
-Handle(PrsMgr_PresentationManager) MeshVS_PrsBuilder::GetPresentationManager() const
-{
-  return myPrsMgr;
-}
