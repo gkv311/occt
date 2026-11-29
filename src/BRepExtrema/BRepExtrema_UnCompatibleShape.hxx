@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_BRepExtrema_UnCompatibleShape
   #define BRepExtrema_UnCompatibleShape_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw BRepExtrema_UnCompatibleShape(MESSAGE);
+    Standard_Raise_if_Extra(BRepExtrema_UnCompatibleShape, CONDITION, MESSAGE)
 #else
   #define BRepExtrema_UnCompatibleShape_Raise_if(CONDITION, MESSAGE)
 #endif

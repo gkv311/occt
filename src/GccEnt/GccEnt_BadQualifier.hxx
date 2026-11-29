@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_GccEnt_BadQualifier
   #define GccEnt_BadQualifier_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw GccEnt_BadQualifier(MESSAGE);
+    Standard_Raise_if_Extra(GccEnt_BadQualifier, CONDITION, MESSAGE)
 #else
   #define GccEnt_BadQualifier_Raise_if(CONDITION, MESSAGE)
 #endif

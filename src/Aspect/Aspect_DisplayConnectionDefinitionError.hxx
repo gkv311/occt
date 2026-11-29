@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Aspect_DisplayConnectionDefinitionError
   #define Aspect_DisplayConnectionDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Aspect_DisplayConnectionDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Aspect_DisplayConnectionDefinitionError, CONDITION, MESSAGE)
 #else
   #define Aspect_DisplayConnectionDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

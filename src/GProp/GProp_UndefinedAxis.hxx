@@ -26,7 +26,7 @@
 
 #if !defined No_Exception && !defined No_GProp_UndefinedAxis
   #define GProp_UndefinedAxis_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw GProp_UndefinedAxis(MESSAGE);
+    Standard_Raise_if_Extra(GProp_UndefinedAxis, CONDITION, MESSAGE)
 #else
   #define GProp_UndefinedAxis_Raise_if(CONDITION, MESSAGE)
 #endif

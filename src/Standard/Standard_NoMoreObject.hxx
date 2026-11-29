@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_NoMoreObject
   #define Standard_NoMoreObject_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_NoMoreObject(MESSAGE);
+    Standard_Raise_if_Extra(Standard_NoMoreObject, CONDITION, MESSAGE)
 #else
   #define Standard_NoMoreObject_Raise_if(CONDITION, MESSAGE)
 #endif

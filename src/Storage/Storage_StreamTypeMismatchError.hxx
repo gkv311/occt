@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Storage_StreamTypeMismatchError
   #define Storage_StreamTypeMismatchError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Storage_StreamTypeMismatchError(MESSAGE);
+    Standard_Raise_if_Extra(Storage_StreamTypeMismatchError, CONDITION, MESSAGE)
 #else
   #define Storage_StreamTypeMismatchError_Raise_if(CONDITION, MESSAGE)
 #endif

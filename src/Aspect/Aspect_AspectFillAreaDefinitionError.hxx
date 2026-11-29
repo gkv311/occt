@@ -22,7 +22,7 @@
 
 #if !defined No_Exception && !defined No_Aspect_AspectFillAreaDefinitionError
   #define Aspect_AspectFillAreaDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Aspect_AspectFillAreaDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Aspect_AspectFillAreaDefinitionError, CONDITION, MESSAGE)
 #else
   #define Aspect_AspectFillAreaDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

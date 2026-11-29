@@ -26,7 +26,7 @@
 
 #if !defined No_Exception && !defined No_TopoDS_UnCompatibleShapes
   #define TopoDS_UnCompatibleShapes_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw TopoDS_UnCompatibleShapes(MESSAGE);
+    Standard_Raise_if_Extra(TopoDS_UnCompatibleShapes, CONDITION, MESSAGE)
 #else
   #define TopoDS_UnCompatibleShapes_Raise_if(CONDITION, MESSAGE)
 #endif

@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Storage_StreamExtCharParityError
   #define Storage_StreamExtCharParityError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Storage_StreamExtCharParityError(MESSAGE);
+    Standard_Raise_if_Extra(Storage_StreamExtCharParityError, CONDITION, MESSAGE)
 #else
   #define Storage_StreamExtCharParityError_Raise_if(CONDITION, MESSAGE)
 #endif

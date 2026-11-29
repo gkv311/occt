@@ -27,7 +27,7 @@
 
 #if !defined No_Exception && !defined No_TopoDS_LockedShape
   #define TopoDS_LockedShape_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw TopoDS_LockedShape(MESSAGE);
+    Standard_Raise_if_Extra(TopoDS_LockedShape, CONDITION, MESSAGE)
 #else
   #define TopoDS_LockedShape_Raise_if(CONDITION, MESSAGE)
 #endif

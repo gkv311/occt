@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Units_NoSuchUnit
   #define Units_NoSuchUnit_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Units_NoSuchUnit(MESSAGE);
+    Standard_Raise_if_Extra(Units_NoSuchUnit, CONDITION, MESSAGE)
 #else
   #define Units_NoSuchUnit_Raise_if(CONDITION, MESSAGE)
 #endif

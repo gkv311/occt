@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Interface_CheckFailure
   #define Interface_CheckFailure_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Interface_CheckFailure(MESSAGE);
+    Standard_Raise_if_Extra(Interface_CheckFailure, CONDITION, MESSAGE)
 #else
   #define Interface_CheckFailure_Raise_if(CONDITION, MESSAGE)
 #endif

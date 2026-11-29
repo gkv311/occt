@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Expr_NotEvaluable
   #define Expr_NotEvaluable_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Expr_NotEvaluable(MESSAGE);
+    Standard_Raise_if_Extra(Expr_NotEvaluable, CONDITION, MESSAGE)
 #else
   #define Expr_NotEvaluable_Raise_if(CONDITION, MESSAGE)
 #endif

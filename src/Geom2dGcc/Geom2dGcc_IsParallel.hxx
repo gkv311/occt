@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Geom2dGcc_IsParallel
   #define Geom2dGcc_IsParallel_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Geom2dGcc_IsParallel(MESSAGE);
+    Standard_Raise_if_Extra(Geom2dGcc_IsParallel, CONDITION, MESSAGE)
 #else
   #define Geom2dGcc_IsParallel_Raise_if(CONDITION, MESSAGE)
 #endif

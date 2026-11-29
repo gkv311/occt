@@ -17,6 +17,8 @@
 #ifndef _Standard_Failure_HeaderFile
 #define _Standard_Failure_HeaderFile
 
+#include <OSD.hxx>
+
 #include <Standard_Type.hxx>
 #include <Standard_Transient.hxx>
 #include <Standard_OStream.hxx>
@@ -24,6 +26,15 @@
 
 #include <exception>
 #include <memory>
+
+//! @def Standard_Raise_if_Extra
+//! Auxiliary macros to be used to raise exceptions within '#ifndef No_Exception' blocks.
+//! The macros throws specified exception in normal conditions and
+//! std::shared_ptr<Standard_Failure> when OSD::SignalMode() is set to OSD_SignalMode_SetExtra.
+#define Standard_Raise_if_Extra(EXCEPTION, CONDITION, MESSAGE) \
+  if (CONDITION) (OSD::SignalMode() == OSD_SignalMode_SetExtra \
+                ? throw std::shared_ptr<Standard_Failure>(std::make_shared<EXCEPTION>((const char*)MESSAGE)) \
+                : throw EXCEPTION(MESSAGE));
 
 //! Forms the root of the entire exception hierarchy.
 class Standard_Failure : public std::exception

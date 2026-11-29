@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Storage_StreamFormatError
   #define Storage_StreamFormatError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Storage_StreamFormatError(MESSAGE);
+    Standard_Raise_if_Extra(Storage_StreamFormatError, CONDITION, MESSAGE)
 #else
   #define Storage_StreamFormatError_Raise_if(CONDITION, MESSAGE)
 #endif

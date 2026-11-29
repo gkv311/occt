@@ -22,7 +22,7 @@
 
 #if !defined No_Exception && !defined No_Standard_OutOfMemory
   #define Standard_OutOfMemory_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_OutOfMemory(MESSAGE);
+    Standard_Raise_if_Extra(Standard_OutOfMemory, CONDITION, MESSAGE)
 #else
   #define Standard_OutOfMemory_Raise_if(CONDITION, MESSAGE)
 #endif

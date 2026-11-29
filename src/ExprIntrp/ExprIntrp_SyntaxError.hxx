@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_ExprIntrp_SyntaxError
   #define ExprIntrp_SyntaxError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw ExprIntrp_SyntaxError(MESSAGE);
+    Standard_Raise_if_Extra(ExprIntrp_SyntaxError, CONDITION, MESSAGE)
 #else
   #define ExprIntrp_SyntaxError_Raise_if(CONDITION, MESSAGE)
 #endif

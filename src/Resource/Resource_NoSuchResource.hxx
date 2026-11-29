@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Resource_NoSuchResource
   #define Resource_NoSuchResource_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Resource_NoSuchResource(MESSAGE);
+    Standard_Raise_if_Extra(Resource_NoSuchResource, CONDITION, MESSAGE)
 #else
   #define Resource_NoSuchResource_Raise_if(CONDITION, MESSAGE)
 #endif
