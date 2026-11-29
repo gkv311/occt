@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_PCDM_DriverError
   #define PCDM_DriverError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw PCDM_DriverError(MESSAGE);
+    Standard_Raise_if_Extra(PCDM_DriverError, CONDITION, MESSAGE)
 #else
   #define PCDM_DriverError_Raise_if(CONDITION, MESSAGE)
 #endif

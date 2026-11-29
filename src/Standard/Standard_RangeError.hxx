@@ -27,11 +27,11 @@
   #define Standard_RangeError_Raise_if(CONDITION, MESSAGE) \
   _Pragma("GCC diagnostic push") \
   _Pragma("GCC diagnostic ignored \"-Wstrict-overflow\"") \
-  if (CONDITION) throw Standard_RangeError(MESSAGE); \
+  Standard_Raise_if_Extra(Standard_RangeError, CONDITION, MESSAGE) \
   _Pragma("GCC diagnostic pop")
 #else
   #define Standard_RangeError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_RangeError(MESSAGE);
+    Standard_Raise_if_Extra(Standard_RangeError, CONDITION, MESSAGE)
 #endif
 #else
   #define Standard_RangeError_Raise_if(CONDITION, MESSAGE)

@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Geom2d_UndefinedDerivative
   #define Geom2d_UndefinedDerivative_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Geom2d_UndefinedDerivative(MESSAGE);
+    Standard_Raise_if_Extra(Geom2d_UndefinedDerivative, CONDITION, MESSAGE)
 #else
   #define Geom2d_UndefinedDerivative_Raise_if(CONDITION, MESSAGE)
 #endif

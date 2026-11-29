@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Graphic3d_PriorityDefinitionError
   #define Graphic3d_PriorityDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Graphic3d_PriorityDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Graphic3d_PriorityDefinitionError, CONDITION, MESSAGE)
 #else
   #define Graphic3d_PriorityDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_WNT_ClassDefinitionError
   #define WNT_ClassDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw WNT_ClassDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(WNT_ClassDefinitionError, CONDITION, MESSAGE)
 #else
   #define WNT_ClassDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

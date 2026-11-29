@@ -22,7 +22,7 @@
 
 #if !defined No_Exception && !defined No_Aspect_AspectMarkerDefinitionError
   #define Aspect_AspectMarkerDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Aspect_AspectMarkerDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Aspect_AspectMarkerDefinitionError, CONDITION, MESSAGE)
 #else
   #define Aspect_AspectMarkerDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

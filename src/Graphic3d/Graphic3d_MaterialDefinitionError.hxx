@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Graphic3d_MaterialDefinitionError
   #define Graphic3d_MaterialDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Graphic3d_MaterialDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Graphic3d_MaterialDefinitionError, CONDITION, MESSAGE)
 #else
   #define Graphic3d_MaterialDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

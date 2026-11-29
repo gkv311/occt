@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Interface_InterfaceMismatch
   #define Interface_InterfaceMismatch_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Interface_InterfaceMismatch(MESSAGE);
+    Standard_Raise_if_Extra(Interface_InterfaceMismatch, CONDITION, MESSAGE)
 #else
   #define Interface_InterfaceMismatch_Raise_if(CONDITION, MESSAGE)
 #endif

@@ -26,11 +26,11 @@
   #define Standard_OutOfRange_Always_Raise_if(CONDITION, MESSAGE) \
   _Pragma("GCC diagnostic push") \
   _Pragma("GCC diagnostic ignored \"-Wstrict-overflow\"") \
-  if (CONDITION) throw Standard_OutOfRange(MESSAGE); \
+  Standard_Raise_if_Extra(Standard_OutOfRange, CONDITION, MESSAGE) \
   _Pragma("GCC diagnostic pop")
 #else
   #define Standard_OutOfRange_Always_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_OutOfRange(MESSAGE);
+    Standard_Raise_if_Extra(Standard_OutOfRange, CONDITION, MESSAGE)
 #endif
 
 #if !defined No_Exception && !defined No_Standard_OutOfRange

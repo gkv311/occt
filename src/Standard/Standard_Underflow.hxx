@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_Underflow
   #define Standard_Underflow_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_Underflow(MESSAGE);
+    Standard_Raise_if_Extra(Standard_Underflow, CONDITION, MESSAGE)
 #else
   #define Standard_Underflow_Raise_if(CONDITION, MESSAGE)
 #endif

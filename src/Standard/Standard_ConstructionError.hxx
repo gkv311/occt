@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_ConstructionError
   #define Standard_ConstructionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_ConstructionError(MESSAGE);
+    Standard_Raise_if_Extra(Standard_ConstructionError, CONDITION, MESSAGE)
 #else
   #define Standard_ConstructionError_Raise_if(CONDITION, MESSAGE)
 #endif

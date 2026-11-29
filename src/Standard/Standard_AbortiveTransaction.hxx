@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_AbortiveTransaction
   #define Standard_AbortiveTransaction_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_AbortiveTransaction(MESSAGE);
+    Standard_Raise_if_Extra(Standard_AbortiveTransaction, CONDITION, MESSAGE)
 #else
   #define Standard_AbortiveTransaction_Raise_if(CONDITION, MESSAGE)
 #endif
