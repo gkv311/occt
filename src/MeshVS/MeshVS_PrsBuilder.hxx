@@ -17,7 +17,6 @@
 #define _MeshVS_PrsBuilder_HeaderFile
 
 #include <MeshVS_MeshPtr.hxx>
-#include <PrsMgr_PresentationManager.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <MeshVS_DisplayModeFlags.hxx>
 #include <MeshVS_BuilderPriority.hxx>
@@ -89,12 +88,6 @@ public:
   //! Read excluding state
   Standard_EXPORT Standard_Boolean IsExcludingOn() const;
 
-  //! Set presentation manager for builder
-  Standard_EXPORT void SetPresentationManager (const Handle(PrsMgr_PresentationManager)& thePrsMgr);
-
-  //! Get presentation manager of builder
-  Standard_EXPORT Handle(PrsMgr_PresentationManager) GetPresentationManager() const;
-
   DEFINE_STANDARD_RTTIEXT(MeshVS_PrsBuilder,Standard_Transient)
 
 protected:
@@ -127,7 +120,6 @@ private:
   Standard_Integer myFlags;
   Standard_Integer myId;
   Standard_Integer myPriority;
-  Handle(PrsMgr_PresentationManager) myPrsMgr;
 
 };
 
