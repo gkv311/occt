@@ -27,7 +27,7 @@
 
 #if !defined No_Exception && !defined No_TopoDS_FrozenShape
   #define TopoDS_FrozenShape_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw TopoDS_FrozenShape(MESSAGE);
+    Standard_Raise_if_Extra(TopoDS_FrozenShape, CONDITION, MESSAGE)
 #else
   #define TopoDS_FrozenShape_Raise_if(CONDITION, MESSAGE)
 #endif

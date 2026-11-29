@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Storage_StreamUnknownTypeError
   #define Storage_StreamUnknownTypeError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Storage_StreamUnknownTypeError(MESSAGE);
+    Standard_Raise_if_Extra(Storage_StreamUnknownTypeError, CONDITION, MESSAGE)
 #else
   #define Storage_StreamUnknownTypeError_Raise_if(CONDITION, MESSAGE)
 #endif

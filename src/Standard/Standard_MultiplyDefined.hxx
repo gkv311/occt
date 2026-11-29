@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_MultiplyDefined
   #define Standard_MultiplyDefined_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_MultiplyDefined(MESSAGE);
+    Standard_Raise_if_Extra(Standard_MultiplyDefined, CONDITION, MESSAGE)
 #else
   #define Standard_MultiplyDefined_Raise_if(CONDITION, MESSAGE)
 #endif

@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_math_NotSquare
   #define math_NotSquare_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw math_NotSquare(MESSAGE);
+    Standard_Raise_if_Extra(math_NotSquare, CONDITION, MESSAGE)
 #else
   #define math_NotSquare_Raise_if(CONDITION, MESSAGE)
 #endif

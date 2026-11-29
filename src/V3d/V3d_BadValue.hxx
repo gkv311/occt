@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_V3d_BadValue
   #define V3d_BadValue_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw V3d_BadValue(MESSAGE);
+    Standard_Raise_if_Extra(V3d_BadValue, CONDITION, MESSAGE)
 #else
   #define V3d_BadValue_Raise_if(CONDITION, MESSAGE)
 #endif

@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Storage_StreamWriteError
   #define Storage_StreamWriteError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Storage_StreamWriteError(MESSAGE);
+    Standard_Raise_if_Extra(Storage_StreamWriteError, CONDITION, MESSAGE)
 #else
   #define Storage_StreamWriteError_Raise_if(CONDITION, MESSAGE)
 #endif

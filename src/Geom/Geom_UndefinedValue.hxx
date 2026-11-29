@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Geom_UndefinedValue
   #define Geom_UndefinedValue_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Geom_UndefinedValue(MESSAGE);
+    Standard_Raise_if_Extra(Geom_UndefinedValue, CONDITION, MESSAGE)
 #else
   #define Geom_UndefinedValue_Raise_if(CONDITION, MESSAGE)
 #endif

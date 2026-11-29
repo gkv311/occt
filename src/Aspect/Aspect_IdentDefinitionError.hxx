@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Aspect_IdentDefinitionError
   #define Aspect_IdentDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Aspect_IdentDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Aspect_IdentDefinitionError, CONDITION, MESSAGE)
 #else
   #define Aspect_IdentDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif
