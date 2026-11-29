@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Expr_InvalidFunction
   #define Expr_InvalidFunction_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Expr_InvalidFunction(MESSAGE);
+    Standard_Raise_if_Extra(Expr_InvalidFunction, CONDITION, MESSAGE)
 #else
   #define Expr_InvalidFunction_Raise_if(CONDITION, MESSAGE)
 #endif

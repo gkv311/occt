@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_gp_VectorWithNullMagnitude
   #define gp_VectorWithNullMagnitude_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw gp_VectorWithNullMagnitude(MESSAGE);
+    Standard_Raise_if_Extra(gp_VectorWithNullMagnitude, CONDITION, MESSAGE)
 #else
   #define gp_VectorWithNullMagnitude_Raise_if(CONDITION, MESSAGE)
 #endif

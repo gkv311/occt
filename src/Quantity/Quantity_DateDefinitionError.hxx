@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Quantity_DateDefinitionError
   #define Quantity_DateDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Quantity_DateDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Quantity_DateDefinitionError, CONDITION, MESSAGE)
 #else
   #define Quantity_DateDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

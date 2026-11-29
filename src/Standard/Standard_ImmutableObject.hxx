@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_ImmutableObject
   #define Standard_ImmutableObject_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_ImmutableObject(MESSAGE);
+    Standard_Raise_if_Extra(Standard_ImmutableObject, CONDITION, MESSAGE)
 #else
   #define Standard_ImmutableObject_Raise_if(CONDITION, MESSAGE)
 #endif

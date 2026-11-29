@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Expr_NotAssigned
   #define Expr_NotAssigned_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Expr_NotAssigned(MESSAGE);
+    Standard_Raise_if_Extra(Expr_NotAssigned, CONDITION, MESSAGE)
 #else
   #define Expr_NotAssigned_Raise_if(CONDITION, MESSAGE)
 #endif

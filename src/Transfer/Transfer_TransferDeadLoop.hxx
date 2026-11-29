@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Transfer_TransferDeadLoop
   #define Transfer_TransferDeadLoop_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Transfer_TransferDeadLoop(MESSAGE);
+    Standard_Raise_if_Extra(Transfer_TransferDeadLoop, CONDITION, MESSAGE)
 #else
   #define Transfer_TransferDeadLoop_Raise_if(CONDITION, MESSAGE)
 #endif

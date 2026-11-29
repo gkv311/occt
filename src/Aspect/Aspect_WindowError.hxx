@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Aspect_WindowError
   #define Aspect_WindowError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Aspect_WindowError(MESSAGE);
+    Standard_Raise_if_Extra(Aspect_WindowError, CONDITION, MESSAGE)
 #else
   #define Aspect_WindowError_Raise_if(CONDITION, MESSAGE)
 #endif

@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Standard_NullValue
   #define Standard_NullValue_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Standard_NullValue(MESSAGE);
+    Standard_Raise_if_Extra(Standard_NullValue, CONDITION, MESSAGE)
 #else
   #define Standard_NullValue_Raise_if(CONDITION, MESSAGE)
 #endif
