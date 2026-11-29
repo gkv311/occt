@@ -5,8 +5,11 @@ puts ""
 
 pload QAcommands
 
-# Check that performance of Strtod() and Atof() is at least twice better 
-# than that of standard strtod() and atof()
+# Check that performance of Strtod() and Atof() is better
+# than that of standard strtod() and atof().
+# Originally comparison shown 2x performance improvement,
+# but the implementation of standard functions is platform/compiler-dependent
+# and improved over time.
 proc CheckAtof {nbvalues nbdigits min max} {
   set res [QATestAtof $nbvalues $nbdigits $min $max]
 #  puts $res
@@ -17,11 +20,11 @@ proc CheckAtof {nbvalues nbdigits min max} {
        ! [regexp {Strtod\s+([0-9.]+)} $res bidon cpu_Strtod] } {
     puts "Error: cannot interpret results of test command!"
   } else {
-    if { $cpu_atof < 1.5 * $cpu_Atof } {
-      puts "Error: Atof() is expected to be at least 2 times better than atof()!"
+    if { $cpu_atof < 1.1 * $cpu_Atof } {
+      puts "Error: Atof() is expected to be at least 1.1 times better than atof()!"
     }
-    if { $cpu_strtod < 1.5 * $cpu_Strtod } {
-      puts "Error: Strtod() is expected to be at least 2 times better than strtod()!"
+    if { $cpu_strtod < 1.1 * $cpu_Strtod } {
+      puts "Error: Strtod() is expected to be at least 1.1 times better than strtod()!"
     }
   }
 }
