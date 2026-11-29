@@ -23,7 +23,7 @@
 
 #if !defined No_Exception && !defined No_Aspect_GraphicDeviceDefinitionError
   #define Aspect_GraphicDeviceDefinitionError_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Aspect_GraphicDeviceDefinitionError(MESSAGE);
+    Standard_Raise_if_Extra(Aspect_GraphicDeviceDefinitionError, CONDITION, MESSAGE)
 #else
   #define Aspect_GraphicDeviceDefinitionError_Raise_if(CONDITION, MESSAGE)
 #endif

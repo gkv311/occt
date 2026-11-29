@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_Prs3d_InvalidAngle
   #define Prs3d_InvalidAngle_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw Prs3d_InvalidAngle(MESSAGE);
+    Standard_Raise_if_Extra(Prs3d_InvalidAngle, CONDITION, MESSAGE)
 #else
   #define Prs3d_InvalidAngle_Raise_if(CONDITION, MESSAGE)
 #endif

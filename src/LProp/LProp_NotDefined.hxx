@@ -24,7 +24,7 @@
 
 #if !defined No_Exception && !defined No_LProp_NotDefined
   #define LProp_NotDefined_Raise_if(CONDITION, MESSAGE) \
-  if (CONDITION) throw LProp_NotDefined(MESSAGE);
+    Standard_Raise_if_Extra(LProp_NotDefined, CONDITION, MESSAGE)
 #else
   #define LProp_NotDefined_Raise_if(CONDITION, MESSAGE)
 #endif
