@@ -1356,7 +1356,7 @@ static Standard_Integer QATestAtof (Draw_Interpretor& di, Standard_Integer argc,
     }
 #endif
   }
-  di << "Total " << nbErr << " defiations from strtod() found\n"; 
+  di << "Total " << nbErr << " deviations from strtod() found\n";
 /* */
 
   // print results
