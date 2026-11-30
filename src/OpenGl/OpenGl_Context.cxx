@@ -101,6 +101,26 @@ namespace
     TCollection_AsciiString aValue (theValue != NULL ? theValue : "");
     theDict.ChangeFromIndex (theDict.Add (theKey, aValue)) = aValue;
   }
+
+  //! Sentry global object to handle program termination.
+  struct OpenGl_ExitSentry
+  {
+    std::shared_ptr<Standard_Failure> IsExiting = std::make_shared<Standard_Failure>("");
+
+    //! Destructor should call something having side effects to be not optimized-out.
+    ~OpenGl_ExitSentry()
+    {
+      IsExiting.reset();
+    }
+
+    //! Return global instance.
+    static OpenGl_ExitSentry& Instance()
+    {
+      static OpenGl_ExitSentry anExitSentry;
+      return anExitSentry;
+    }
+  };
+
 }
 
 // =======================================================================
@@ -286,6 +306,11 @@ OpenGl_Context::OpenGl_Context (const Handle(OpenGl_Caps)& theCaps)
   myGlLibHandle = dlopen ("/System/Library/Frameworks/OpenGL.framework/Versions/Current/OpenGL", RTLD_LAZY);
 #endif
 #endif
+
+  if (OpenGl_ExitSentry::Instance().IsExiting)
+  {
+    // just initialize sentry on first constructor
+  }
 
   memset (myFuncs.get(), 0, sizeof(OpenGl_GlFunctions));
   myShaderManager = new OpenGl_ShaderManager (this);
@@ -680,6 +705,13 @@ Standard_Boolean OpenGl_Context::IsCurrent() const
 // =======================================================================
 Standard_Boolean OpenGl_Context::MakeCurrent()
 {
+  if (OpenGl_ExitSentry::Instance().IsExiting.get() == nullptr)
+  {
+    Message::SendWarning("Warning: OpenGl_Context::MakeCurrent() is called from exit() - ignore call to avoid side effects");
+    myIsInitialized = Standard_False;
+    return Standard_False;
+  }
+
 #if defined(HAVE_EGL)
   if ((EGLDisplay )myDisplay  == EGL_NO_DISPLAY
    || (EGLContext )myGContext == EGL_NO_CONTEXT)
