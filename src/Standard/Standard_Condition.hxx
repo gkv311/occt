@@ -46,19 +46,19 @@ public:
   //! Wait for Event (infinity).
   Standard_EXPORT void Wait();
 
-  //! Wait for signal requested time.
+  //! Wait for signal requested time (the method may return before reaching timeout on spurious wakeup).
   //! @param theTimeMilliseconds wait limit in milliseconds
   //! @return true if get event
-  Standard_EXPORT bool Wait (int theTimeMilliseconds);
+  Standard_NODISCARD Standard_EXPORT bool Wait (int theTimeMilliseconds);
 
   //! Do not wait for signal - just test it state.
   //! @return true if get event
-  Standard_EXPORT bool Check();
+  Standard_NODISCARD Standard_EXPORT bool Check();
 
   //! Method perform two steps at-once - reset the event object
   //! and returns true if it was in signaling state.
   //! @return true if event object was in signaling state.
-  Standard_EXPORT bool CheckReset();
+  Standard_NODISCARD Standard_EXPORT bool CheckReset();
 
 #ifdef _WIN32
   //! Access native HANDLE to Event object.

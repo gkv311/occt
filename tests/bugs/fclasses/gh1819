@@ -1,0 +1,9 @@
+puts {
+===============================================================================
+Foundation Classes - Standard_Condition::Wait() ends on a spurious wakeup,
+so OSD_ThreadPool::Launcher returns while workers still run
+===============================================================================
+}
+
+pload QAcommands
+QAThreadPoolSIGCHLD
