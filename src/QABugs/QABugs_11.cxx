@@ -2344,6 +2344,100 @@ static Standard_Integer OCC30775 (Draw_Interpretor& theDI, Standard_Integer theN
   #pragma GCC pop_options
 #endif
 
+#include <csignal>
+#include <thread>
+
+static Standard_Integer QAThreadPoolSIGCHLD(Draw_Interpretor& theDI,
+                                            Standard_Integer theNbArgs,
+                                            const char** )
+{
+  if (theNbArgs != 1)
+  {
+    theDI << "Syntax error: wrong number of arguments";
+    return 1;
+  }
+#ifdef _WIN32
+  theDI << "Not applicable to this platform";
+  return 0;
+#else
+  // Re-expose the protected job interface and Launcher::perform().
+  struct Pool : OSD_ThreadPool
+  {
+    using OSD_ThreadPool::JobInterface;
+  };
+
+  struct Launcher : OSD_ThreadPool::Launcher
+  {
+    using OSD_ThreadPool::Launcher::Launcher;
+    using OSD_ThreadPool::Launcher::perform;
+  };
+
+  // Items that sleep 20 ms each; kept on the heap, so a worker still running after the
+  // launcher returned touches no freed memory.
+  struct SleepJob : Pool::JobInterface
+  {
+    explicit SleepJob(int theNb) : myNext(0), myDone(0), myNb(theNb) {}
+    void Perform(int) override
+    {
+      for (int anItem = myNext++; anItem < myNb; anItem = myNext++)
+      {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ++myDone;
+      }
+    }
+    std::atomic<int> myNext, myDone;
+    const int        myNb;
+  };
+
+  const bool toSignal = true;
+  std::signal(SIGCHLD, [](int) -> void {});
+
+  const pthread_t   aMainThread = pthread_self();
+  std::atomic<bool> toStop(false);
+
+  std::thread aSender([&toStop, aMainThread]()
+  {
+    while (toSignal && !toStop)
+    {
+      pthread_kill(aMainThread, SIGCHLD); // as if a child process exited
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+  });
+
+  const Handle(OSD_ThreadPool) aPool = new OSD_ThreadPool(10);
+
+  const int aNbRuns  = 10;
+  int       aNbEarly = 0;
+  for (int aRun = 0; aRun < aNbRuns; ++aRun)
+  {
+    SleepJob aJob(4 * aPool->NbThreads());
+    {
+      Launcher aLauncher(*aPool);
+      aLauncher.perform(aJob); // run() + wait()
+    }
+    if (aJob.myDone != aJob.myNb)
+      ++aNbEarly; // perform() returned while workers were still in the job
+
+    while (aJob.myDone != aJob.myNb)
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(30)); // let stragglers leave Perform()
+  }
+  toStop = true;
+  aSender.join();
+
+  theDI << aPool->NbThreads() << " pool threads, SIGCHLD " << (toSignal ? "every 2 ms" : "never")
+        << ": perform() returned before the job was done in " << aNbEarly <<" of " << aNbRuns << " runs\n";
+
+  if (aNbEarly != 0)
+    theDI << "Error: there are early workers";
+  else
+    theDI << "OK: there are no early workers";
+
+  return 0;
+#endif
+}
+
 // try disabling compiler optimizations and function inlining for proper stack
 // (VS2010 is skipped due to generation of extra compiler warnings)
 #if defined(_MSC_VER) && (_MSC_VER >= 1700) && !defined(__clang__)
@@ -4901,6 +4995,9 @@ void QABugs::Commands_11(Draw_Interpretor& theCommands) {
   theCommands.Add("OCC5698", "OCC5698 wire", __FILE__, OCC5698, group);
   theCommands.Add("OCC6143", "OCC6143 catching signals", __FILE__, OCC6143, group);
   theCommands.Add("OCC30775", "OCC30775 catching signals in threads", __FILE__, OCC30775, group);
+  theCommands.Add("QAThreadPoolSIGCHLD",
+                  "Test OSD_ThreadPool early workers due to SIGCHLD",
+                  __FILE__, QAThreadPoolSIGCHLD, group);
   theCommands.Add("OCC30762", "OCC30762 printing backtrace", __FILE__, OCC30762, group);
   theCommands.Add("OCC7141", "OCC7141 [nCount] aPath", __FILE__, OCC7141, group);
   theCommands.Add("OCC7372", "OCC7372", __FILE__, OCC7372, group);
