@@ -381,6 +381,11 @@ void Draw_Appli(int argc, char** argv, const FDraw_InitAppli Draw_InitAppli)
     }
   }
 
+  if (Message::DefaultMessenger()->Printers().Size())
+  {
+    // just instantiate global messenger early so that its destructor is called later
+  }
+
   // *****************************************************************
   // set signals
   // *****************************************************************
