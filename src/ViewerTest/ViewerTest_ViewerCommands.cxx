@@ -389,6 +389,17 @@ public:
 };
 
 //==============================================================================
+//function : ParseViewName
+//==============================================================================
+Handle(V3d_View) ViewerTest::ParseViewName(const TCollection_AsciiString& theName)
+{
+  Handle(V3d_View) aView;
+  ViewerTest_Names aViewNames(theName);
+  ViewerTest_myViews.Find1(aViewNames.GetViewName(), aView);
+  return aView;
+}
+
+//==============================================================================
 //function : FindContextByView
 //purpose  : Find AIS_InteractiveContext by View
 //==============================================================================
