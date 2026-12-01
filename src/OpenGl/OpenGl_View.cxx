@@ -1933,6 +1933,26 @@ void OpenGl_View::Redraw()
   aCtx->FrameStats()->FrameEnd (myWorkspace->View(), false);
 
   myWasRedrawnGL = Standard_True;
+  if (myBackBufferRestored)
+    myLastDrawnCamera.Copy(myCamera);
+}
+
+// =======================================================================
+// function : IsInvalidated
+// purpose  :
+// =======================================================================
+Standard_Boolean OpenGl_View::IsInvalidated()
+{
+  // check offscreen buffer invalidation flag
+  if (!myBackBufferRestored)
+    return true;
+
+  // validate also camera matrix
+  if (!myLastDrawnCamera.OrientationMatrix().IsEqual(myCamera->OrientationMatrix())
+   || !myLastDrawnCamera.ProjectionMatrix().IsEqual(myCamera->ProjectionMatrix()))
+    return true;
+
+  return false;
 }
 
 // =======================================================================

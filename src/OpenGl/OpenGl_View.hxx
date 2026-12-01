@@ -102,8 +102,8 @@ public:
   //! Marks BVH tree for given priority list as dirty and marks primitive set for rebuild.
   Standard_EXPORT virtual void Invalidate() Standard_OVERRIDE;
 
-  //! Return true if view content cache has been invalidated.
-  virtual Standard_Boolean IsInvalidated() Standard_OVERRIDE { return !myBackBufferRestored; }
+  //! Return true if view content cache has been invalidated or camera has been changed.
+  Standard_EXPORT virtual Standard_Boolean IsInvalidated() Standard_OVERRIDE;
 
   //! Dump active rendering buffer into specified memory buffer.
   //! In Ray-Tracing allow to get a raw HDR buffer using Graphic3d_BT_RGB_RayTraceHdrLeft buffer type,
@@ -500,6 +500,7 @@ protected: //! @name Rendering properties
   Standard_Boolean           myTransientDrawToFront; //!< optimization flag for immediate mode (to render directly to the front buffer)
   Standard_Boolean           myBackBufferRestored;
   Standard_Boolean           myIsImmediateDrawn;     //!< flag indicates that immediate mode buffer contains some data
+  Graphic3d_Camera           myLastDrawnCamera;      //!< last camera state at myBackBufferRestored=true
 
 protected: //! @name Background parameters
 
