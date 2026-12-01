@@ -10108,6 +10108,30 @@ static int VCamera (Draw_Interpretor& theDI,
         aCamera->ZFitAll (aView->AutoZFitScaleFactor(), aMinMaxBox, aGraphicBox);
       }
     }
+    else if (anArgCase == "unsyncview")
+    {
+      aCamera = new Graphic3d_Camera(aCamera);
+      aView->SetCamera(aCamera);
+    }
+    else if (anArgIter + 1 < theArgsNb && (anArgCase == "syncview" || anArgCase == "copyview"))
+    {
+      Handle(V3d_View) anOtherView = ViewerTest::ParseViewName(theArgVec[++anArgIter]);
+      if (anOtherView.IsNull())
+      {
+        theDI << "Syntax error: wrong view name '" << theArgVec[anArgIter] << "'";
+        return 1;
+      }
+
+      if (anArgCase == "syncview")
+      {
+        aCamera = anOtherView->Camera();
+        aView->SetCamera(aCamera);
+      }
+      else
+      {
+        aCamera->Copy(anOtherView->Camera());
+      }
+    }
     else if (aPrsName.IsEmpty()
          && !anArgCase.StartsWith ("-"))
     {
@@ -15304,9 +15328,13 @@ vcamera [PrsName] [-ortho] [-projtype]
         [-rotationMode {active|pick|pickCenter|cameraAt|scene}]
         [-navigationMode {orbit|walk|flight}]
         [-xrPose base|head=base]
+        [-copyView ViewName] [-syncView ViewName] [-unsyncView]
 Manages camera parameters.
 Displays frustum when presentation name PrsName is specified.
 Prints current value when option called without argument.
+ -copyView   copy camera parameters from another View
+ -syncView   link (share) camera parameters to another View
+ -unsyncView unshare camera parameters
 
 Orthographic camera:
  -ortho      activate orthographic projection.
