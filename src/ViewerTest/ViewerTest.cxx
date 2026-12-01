@@ -4937,7 +4937,8 @@ static int VDisplay2 (Draw_Interpretor& theDI,
   Handle(Graphic3d_TransformPers) aTrsfPers;
   TColStd_SequenceOfAsciiString aNamesOfDisplayIO;
   AIS_DisplayStatus aDispStatus = AIS_DS_None;
-  Standard_Integer toDisplayInView = Standard_False;
+  Handle(V3d_View) aDispInView;
+  Standard_Boolean toDispInAllViews = false;
   for (Standard_Integer anArgIter = 1; anArgIter < theArgNb; ++anArgIter)
   {
     const TCollection_AsciiString aName     = theArgVec[anArgIter];
@@ -5177,10 +5178,27 @@ static int VDisplay2 (Draw_Interpretor& theDI,
         return 1;
       }
     }
-    else if (aNameCase == "-view"
-          || aNameCase == "-inview")
+    else if (aDispInView.IsNull()
+          && (aNameCase == "-view"
+           || aNameCase == "-inview"))
     {
-      toDisplayInView = Standard_True;
+      if (anArgIter + 1 < theArgNb && *theArgVec[anArgIter + 1] != '-')
+      {
+        TCollection_AsciiString aViewName(theArgVec[anArgIter + 1]);
+        if (aViewName == "*")
+        {
+          toDispInAllViews = true;
+          ++anArgIter;
+        }
+        else
+        {
+          aDispInView = ViewerTest::ParseViewName(aViewName);
+          if (!aDispInView.IsNull())
+            ++anArgIter;
+        }
+      }
+      if (aDispInView.IsNull() && !toDispInAllViews)
+        aDispInView = ViewerTest::CurrentView();
     }
     else if (aNameCase == "-redisplay")
     {
@@ -5299,13 +5317,17 @@ static int VDisplay2 (Draw_Interpretor& theDI,
         }
 
         aCtx->Display (aShape, aDispMode, aSelMode, Standard_False, aDispStatus);
-        if (toDisplayInView)
+        if (!aDispInView.IsNull())
         {
           for (V3d_ListOfViewIterator aViewIter (aCtx->CurrentViewer()->DefinedViewIterator()); aViewIter.More(); aViewIter.Next())
           {
             aCtx->SetViewAffinity (aShape, aViewIter.Value(), Standard_False);
           }
-          aCtx->SetViewAffinity (aShape, ViewerTest::CurrentView(), Standard_True);
+          aCtx->SetViewAffinity (aShape, aDispInView, Standard_True);
+        }
+        else if (toDispInAllViews)
+        {
+          aShape->ViewAffinity()->SetVisible(true);
         }
       }
       else
@@ -5392,9 +5414,13 @@ static int VDisplay2 (Draw_Interpretor& theDI,
         aCtx->Erase (aShape, Standard_False);
       }
       aCtx->Display (aShape, aDispMode, aSelMode, Standard_False, aDispStatus);
-      if (toDisplayInView)
+      if (!aDispInView.IsNull())
       {
-        aCtx->SetViewAffinity (aShape, ViewerTest::CurrentView(), Standard_True);
+        aCtx->SetViewAffinity (aShape, aDispInView, Standard_True);
+      }
+      else if (toDispInAllViews)
+      {
+        aShape->ViewAffinity()->SetVisible(true);
       }
     }
   }
@@ -6798,7 +6824,7 @@ If last 3 optional parameters are not set prints numbers of U-, V- isolines and 
 )" /* [visos] */);
 
   addCmd ("vdisplay", VDisplay2, /* [vdisplay] */ R"(
-vdisplay [-noupdate|-update] [-mutable] [-neutral]
+vdisplay [-noupdate|-update] [-mutable] [-neutral] [-view {ViewName|*}]
          [-trsfPers {zoom|rotate|zoomRotate|none}=none]
             [-trsfPersPos X Y [Z]] [-3d]
             [-2d|-trihedron [{top|bottom|left|right|topLeft
@@ -6839,6 +6865,8 @@ Displays named objects.
  -autoTriang  Enable/disable auto-triangulation for displayed shape.
  -color|-transparency|-faceBoundaryColor
               Sets presentation color/transparency.
+ -view        Displays object only within specified view
+              or active view if name omittied.
 )" /* [vdisplay] */);
 
   addCmd ("vnbdisplayed", VNbDisplayed, /* [vnbdisplayed] */ R"(
