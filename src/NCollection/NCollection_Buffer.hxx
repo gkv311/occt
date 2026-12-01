@@ -19,9 +19,36 @@
 #include <Standard_Dump.hxx>
 #include <Standard_Transient.hxx>
 
+#include <cstring>
+
 //! Low-level buffer object.
 class NCollection_Buffer : public Standard_Transient
 {
+public:
+
+  //! Hasher implementation for NCollection maps comparing
+  //! Handle(NCollection_Buffer) by value rather than by pointers.
+  struct Hasher
+  {
+    //! Compute hash code for the buffer.
+    static int HashCode(const Handle(NCollection_Buffer)& theBuff,
+                        const int theUpperBound)
+    {
+      return !theBuff.IsNull()
+          ? ::HashCode((const char*)theBuff->Data(), int(theBuff->Size()), theUpperBound)
+          : ::HashCode("", 1, theUpperBound);
+    }
+
+    //! Returns true if two buffer are equal.
+    static bool IsEqual(const Handle(NCollection_Buffer)& theBuff1,
+                        const Handle(NCollection_Buffer)& theBuff2)
+    {
+      if (theBuff1 == theBuff2)
+        return true;
+
+      return !theBuff1.IsNull() && theBuff1->IsEqual(theBuff2);
+    }
+  };
 
 public:
 
@@ -117,6 +144,16 @@ public:
     }
     myData = NULL;
     mySize = 0;
+  }
+
+  //! Returns true if two buffer are equal.
+  bool IsEqual(const Handle(NCollection_Buffer)& theOther) const
+  {
+    if (theOther.IsNull() || mySize != theOther->mySize)
+      return false;
+
+    return myData == theOther->myData
+        || std::memcmp(myData, theOther->myData, mySize) == 0;
   }
 
   //! Dumps the content of me into the stream
