@@ -191,6 +191,9 @@ public:
 
   Standard_EXPORT static Handle(ViewerTest_EventManager) CurrentEventManager();
 
+  //! Find event manager for specified view.
+  Standard_EXPORT static Handle(ViewerTest_EventManager) GetEventManagerForView(const Handle(V3d_View)& theView);
+
   //! Find active event manager for specified native window.
   Standard_EXPORT static Handle(ViewerTest_EventManager) GetEventManagerForWindow(Aspect_Drawable theWin);
 
