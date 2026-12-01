@@ -463,6 +463,15 @@ void ViewerTest::ResetEventManager()
     ViewerTest::UnsetEventManager();
 }
 
+Handle(ViewerTest_EventManager) ViewerTest::GetEventManagerForView(const Handle(V3d_View)& theView)
+{
+  Handle(ViewerTest_EventManager) aMgr;
+  if (const TCollection_AsciiString* aViewName = ViewerTest_myViews.Seek2(theView))
+    ViewerTest_myEventManagers.Find1(*aViewName, aMgr);
+
+  return aMgr;
+}
+
 Handle(ViewerTest_EventManager) ViewerTest::GetEventManagerForWindow(Aspect_Drawable theWin)
 {
   Handle(ViewerTest_EventManager) anEventMgr = ViewerTest::CurrentEventManager();
