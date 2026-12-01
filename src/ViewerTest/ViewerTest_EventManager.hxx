@@ -96,6 +96,11 @@ public:
                                                    Aspect_VKeyFlags theModifiers,
                                                    bool theIsEmulated) Standard_OVERRIDE;
 
+  //! Add touch point with the given ID.
+  Standard_EXPORT virtual void AddTouchPoint(Standard_Size theId,
+                                             const Graphic3d_Vec2d& thePnt,
+                                             Standard_Boolean theClearBefore) Standard_OVERRIDE;
+
   //! Release key.
   Standard_EXPORT virtual void KeyDown (Aspect_VKey theKey,
                                         double theTime,

@@ -187,7 +187,7 @@ bool ViewerTest_EventManager::UpdateMouseClick (const Graphic3d_Vec2i& thePoint,
 }
 
 //=======================================================================
-//function : UpdateMouseButtons
+//function : UpdateMouseScroll
 //purpose  :
 //=======================================================================
 bool ViewerTest_EventManager::UpdateMouseScroll (const Aspect_ScrollDelta& theDelta)
@@ -203,7 +203,15 @@ bool ViewerTest_EventManager::UpdateMouseScroll (const Aspect_ScrollDelta& theDe
     {
       // switch input focus to another subview
       OnSubviewChanged (myCtx, myView, aPickedView);
-      return true;
+      if (Handle(ViewerTest_EventManager) aNewMgr = ViewerTest::GetEventManagerForView(aPickedView))
+      {
+        // transfer the scroll event to the controller of activated subview
+        ResetViewInput();
+        aNewMgr->ResetViewInput();
+        if (aNewMgr->AIS_ViewController::UpdateMouseScroll(theDelta))
+          aNewMgr->ProcessExpose();
+      }
+      return false;
     }
   }
 
@@ -232,6 +240,15 @@ bool ViewerTest_EventManager::UpdateMouseButtons (const Graphic3d_Vec2i& thePoin
     {
       // switch input focus to another subview
       OnSubviewChanged (myCtx, myView, aPickedView);
+      if (Handle(ViewerTest_EventManager) aNewMgr = ViewerTest::GetEventManagerForView(aPickedView))
+      {
+        // transfer the pressed button to the controller of activated subview
+        ResetViewInput();
+        aNewMgr->ResetViewInput();
+        aNewMgr->SetAllowRotation(!ViewerTest_V3dView::IsCurrentViewIn2DMode());
+        aNewMgr->AIS_ViewController::UpdateMouseButtons(thePoint, theButtons, theModifiers, theIsEmulated);
+      }
+      return false;
     }
   }
 
@@ -251,6 +268,39 @@ bool ViewerTest_EventManager::UpdateMouseButtons (const Graphic3d_Vec2i& thePoin
   }
 
   return AIS_ViewController::UpdateMouseButtons (thePoint, theButtons, theModifiers, theIsEmulated);
+}
+
+//==============================================================================
+//function : AddTouchPoint
+//==============================================================================
+void ViewerTest_EventManager::AddTouchPoint(Standard_Size theId,
+                                            const Graphic3d_Vec2d& thePnt,
+                                            Standard_Boolean theClearBefore)
+{
+  if (!myView.IsNull()
+    && myTouchPoints.IsEmpty()
+    && (myView->IsSubview()
+    || !myView->Subviews().IsEmpty()))
+  {
+    const Handle(V3d_View) aParent = !myView->IsSubview() ? myView : myView->ParentView();
+    const Handle(V3d_View) aPickedView = aParent->PickSubview(Graphic3d_Vec2i(thePnt));
+    if (!aPickedView.IsNull()
+      && aPickedView != myView)
+    {
+      // switch input focus to another subview
+      OnSubviewChanged (myCtx, myView, aPickedView);
+      if (Handle(ViewerTest_EventManager) aNewMgr = ViewerTest::GetEventManagerForView(aPickedView))
+      {
+        // transfer the touch to the controller of activated subview
+        ResetViewInput();
+        aNewMgr->ResetViewInput();
+        aNewMgr->AIS_ViewController::AddTouchPoint(theId, thePnt, theClearBefore);
+      }
+      return;
+    }
+  }
+
+  AIS_ViewController::AddTouchPoint(theId, thePnt, theClearBefore);
 }
 
 //==============================================================================
