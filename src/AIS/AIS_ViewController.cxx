@@ -186,6 +186,7 @@ void AIS_ViewController::ResetViewInput()
   myMouseActiveGesture = AIS_MouseGesture_NONE;
   myMouseClickTimer.Stop();
   myMouseClickCounter = 0;
+  myTouchPoints.Clear();
 }
 
 // =======================================================================
@@ -2363,6 +2364,8 @@ void AIS_ViewController::handleCameraActions (const Handle(AIS_InteractiveContex
     && !myAnchorPointPrs2->HasInteractiveContext())
     {
       theCtx->Display (myAnchorPointPrs2, 0, -1, false, AIS_DS_Displayed);
+      myAnchorPointPrs2->ViewAffinity()->SetVisible(false);
+      myAnchorPointPrs2->ViewAffinity()->SetVisible(theView->View()->Identification(), true);
     }
 
     handlePanning (theView);
@@ -2404,6 +2407,11 @@ void AIS_ViewController::handleCameraActions (const Handle(AIS_InteractiveContex
     {
       theCtx->Display (myAnchorPointPrs1, 0, -1, false, AIS_DS_Displayed);
       theCtx->Display (myAnchorPointPrs2, 0, -1, false, AIS_DS_Displayed);
+
+      myAnchorPointPrs1->ViewAffinity()->SetVisible(false);
+      myAnchorPointPrs1->ViewAffinity()->SetVisible(theView->View()->Identification(), true);
+      myAnchorPointPrs2->ViewAffinity()->SetVisible(false);
+      myAnchorPointPrs2->ViewAffinity()->SetVisible(theView->View()->Identification(), true);
     }
     handleOrbitRotation (theView, aGravPnt,
                          myToLockOrbitZUp || myNavigationMode != AIS_NavigationMode_Orbit);
