@@ -262,6 +262,9 @@ public:
   Standard_EXPORT static Standard_Boolean ParseCorner (Standard_CString theArg,
                                                        Aspect_TypeOfTriedronPosition& theCorner);
 
+  //! Find view from the given name (partial or complete in form of DriverName/ViewerName/ViewName).
+  Standard_EXPORT static Handle(V3d_View) ParseViewName(const TCollection_AsciiString& theName);
+
 public: //! @name deprecated methods
 
   //! Parses RGB(A) color argument(s) specified within theArgVec[0], theArgVec[1], theArgVec[2] and theArgVec[3].
