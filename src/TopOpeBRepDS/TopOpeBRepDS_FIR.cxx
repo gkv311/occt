@@ -243,7 +243,6 @@ TopAbs_State FUN_stateedgeface(const TopoDS_Shape& E, const TopoDS_Shape& F, gp_
 #define  M_IN(ssstate) ((ssstate) == TopAbs_IN)
 #define  M_ON(ssstate) ((ssstate) == TopAbs_ON)
 #define M_OUT(ssstate) ((ssstate) == TopAbs_OUT)
-#define M_UNK(ssstate) ((ssstate) == TopAbs_UNK)
 
 //------------------------------------------------------
 void FUN_reduceEDGEgeometry

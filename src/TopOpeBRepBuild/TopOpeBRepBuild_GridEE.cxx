@@ -25,10 +25,6 @@
 #include <TopOpeBRepDS_PointIterator.hxx>
 #include <TopOpeBRepTool_ShapeExplorer.hxx>
 
-#ifdef DRAW
-#include <TopOpeBRepDS_DRAW.hxx>
-#endif
-
 #include <TopOpeBRepDS_ProcessInterferencesTool.hxx>
 #include <TopOpeBRepTool_EXPORT.hxx>
 #include <TopOpeBRepTool_TOOL.hxx>
@@ -231,7 +227,6 @@ void debfillp(const Standard_Integer i) {std::cout <<"+ + debfillp "<<i<<std::en
 void debfillpon(const Standard_Integer i) {std::cout <<"+ + debfillpon "<<i<<std::endl;}
 void debfillpin(const Standard_Integer i) {std::cout <<"+ + debfillpin "<<i<<std::endl;}
 void debfillpou(const Standard_Integer i) {std::cout <<"+ + debfillpou "<<i<<std::endl;}
-void debfillp2(const Standard_Integer i) {std::cout <<"+ + debfillp2 "<<i<<std::endl;}
 #endif
 
 //Standard_IMPORT extern Standard_Boolean GLOBAL_faces2d;
@@ -263,8 +258,6 @@ static Standard_Boolean FUN_isonbound(const Handle(TopOpeBRepDS_HDataStructure)&
 #define TheIN (1)
 #define TheON (2)
 #define TheOUT (3)
-#define HASSD2d (2)
-#define HASSD3d (3)
 #define FIRST (1)
 #define LAST  (2)
 
@@ -692,15 +685,6 @@ void TopOpeBRepBuild_Builder::GFillPointTopologyPVS(const TopoDS_Shape& E,
     gp_Pnt P = BRep_Tool::Pnt(VPV);
     if(tSPS){std::cout<<"+";if(ispoint)std::cout<<" PDS ";else std::cout<<" VDS ";}
     if(tSPS){std::cout<<iG<<" : ";GdumpORIPARPNT(ori,par,P);std::cout<<std::endl;}
-    if(tSPS) {
-//      Standard_Boolean trc = Standard_False;
-#ifdef DRAW
-      if (trc) {
-	FUN_draw2d(par,TopoDS::Edge(E),myEdgeReference,myFaceReference);
-	FUN_draw(VPV); FUN_draw(E); FUN_draw(myFaceReference);
-      }
-#endif
-    }
 #endif
   }
   else {

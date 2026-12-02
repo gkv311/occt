@@ -52,7 +52,6 @@
 
 #ifdef OCCT_DEBUG
 extern Standard_Boolean TopOpeBRepBuild_GettracePURGE();
-void debifb() {}
 #endif
 
 #ifdef DRAW

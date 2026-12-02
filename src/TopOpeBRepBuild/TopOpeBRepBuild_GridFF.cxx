@@ -43,7 +43,6 @@ Standard_IMPORT void FUN_draw2de (const TopoDS_Shape& ed,const TopoDS_Shape& fa)
 #endif
 
 #ifdef OCCT_DEBUG
-extern void* GFABUMAKEFACEPWES_DEB;
 #define DEBSHASET(sarg,meth,shaset,str) TCollection_AsciiString sarg((meth));(sarg)=(sarg)+(shaset).DEBNumber()+(str);
 Standard_Integer GLOBAL_iexE = 0;
 Standard_EXPORT void debfillw(const Standard_Integer /*i*/) {}
@@ -335,10 +334,6 @@ Standard_EXPORT TopOpeBRepDS_PDataStructure GLOBAL_DS2d = NULL;
   
   // Build new faces LFM
   TopTools_ListOfShape LFM;
-
-#ifdef OCCT_DEBUG
-  GFABUMAKEFACEPWES_DEB = (void*)&WES;
-#endif
 
   TopTools_DataMapOfShapeInteger MWisOld;
   GFABUMakeFaces(F1F,FABU,LFM,MWisOld);

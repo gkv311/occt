@@ -20,7 +20,6 @@
 #define RESUNDEF   (-100)  // resultat indefini
 #define RESNEWSHA2 (-12)   // nouveau shape de meme type
 #define RESNEWSHA1 (-11)   // nouveau shape de meme type
-#define RESNEWCOM  (-3)    // nouveau compound
 #define RESNEWSOL  (-2)    // nouveau solide
 #define RESNEWSHE  (-1)    // nouveau shell
 #define RESNULL    (0)     // resultat = vide
@@ -32,9 +31,7 @@
 
 #define SHEUNDEF    (-100) // indefini
 #define SHEAUCU     (-1)   // ne prendre ni classifier aucun shell
-#define SHECLASCOUR (1)    // classifier le shell courant
 #define SHECLASAUTR (2)    // classifier tous les autres shells
-#define SHECLASTOUS (3)    // classifier tous les shells
 #define SHEGARDCOUR (4)    // prendre le shell courant sans classifier
 #define SHEGARDAUTR (5)    // prendre tous les autres shells sans classifier
 #define SHEGARDTOUS (6)    // prendre tous les shells sans classifier

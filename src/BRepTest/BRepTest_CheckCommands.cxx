@@ -38,14 +38,13 @@
 #include <GeomAbs_Shape.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <TopExp.hxx>
+#include <TopTools_DataMapOfShapeListOfShape.hxx>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
 #include <TopTools_MapOfShape.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 
-#include <TopOpeBRepTool_PurgeInternalEdges.hxx>
-//#include <TopOpeBRepTool_FuseEdges.hxx>
 #include <BRepLib.hxx>
 #include <BRepLib_FuseEdges.hxx>
 
@@ -1327,74 +1326,6 @@ static Standard_Integer shapeG2continuity (Draw_Interpretor& di, Standard_Intege
   return 0;
 }
 
-
-//=======================================================================
-//function : clintedge
-//purpose  : 
-//=======================================================================
-static Standard_Integer clintedge(Draw_Interpretor& di,
-					 Standard_Integer narg, const char** a)
-{
-  if (narg < 2)
-  {
-    di << "Usage: clintedge shape\n";
-    return 1;
-  }
-
-  TopoDS_Shape S = DBRep::Get(a[1]);
-
-  TopTools_DataMapOfShapeListOfShape mymap;
-  TopOpeBRepTool_PurgeInternalEdges mypurgealgo(S);
-  Standard_Integer nbedges = mypurgealgo.NbEdges();
-  if (nbedges == 0)
-  {
-    di << "no internal (or external) edges\n";
-    return 0;
-  }
-
-  di << nbedges << " internal (or external) edges to be removed\n";
-
-  const TCollection_AsciiString newname = TCollection_AsciiString(a[1]) + "_1";
-  DBRep::Set(newname.ToCString(), mypurgealgo.Shape());
-  di << newname << " \n";
-  return 0;
-}
-
-
-//=======================================================================
-//function : facintedge
-//purpose  : 
-//=======================================================================
-static Standard_Integer facintedge(Draw_Interpretor& di,
-					 Standard_Integer narg, const char** a)
-{
-  if (narg < 2)
-  {
-    di << "Usage: facintedge shape\n";
-    return 1;
-  }
-
-  TopoDS_Shape S = DBRep::Get(a[1]);
-
-  TopTools_DataMapOfShapeListOfShape mymap;
-  TopOpeBRepTool_PurgeInternalEdges mypurgealgo(S);
-  mypurgealgo.Faces(mymap);
-
-  Standard_Integer i = 0;
-  TopTools_DataMapOfShapeListOfShape::Iterator itFacEdg;
-  for (itFacEdg.Initialize(mymap); itFacEdg.More(); itFacEdg.Next())
-  {
-    const TCollection_AsciiString newname =
-      TCollection_AsciiString(a[1]) + "_" + (++i);
-
-    DBRep::Set(newname.ToCString(), itFacEdg.Key());
-    di << newname << " ";
-  }
-
-  di << "\n";
-  return 0;
-}
-
 //=======================================================================
 //function : fuseedge
 //purpose  : 
@@ -1411,7 +1342,6 @@ static Standard_Integer fuseedge(Draw_Interpretor& di,
   TopoDS_Shape S = DBRep::Get(a[1]);
 
   TopTools_DataMapOfIntegerListOfShape mymap;
-  //TopOpeBRepTool_FuseEdges myfusealgo(S);
   BRepLib_FuseEdges myfusealgo(S);
   myfusealgo.SetConcatBSpl();
   const Standard_Integer nbvertices = myfusealgo.NbVertices();
@@ -1595,16 +1525,6 @@ theCommands.Add("computetolerance",
 		  "computetolerance shape",
 		  __FILE__,
 		  computetolerance,g);
-
-theCommands.Add("clintedge",
-		  "clintedge shape",
-		  __FILE__,
-		  clintedge,g);
-
-theCommands.Add("facintedge",
-		  "facintedge shape",
-		  __FILE__,
-		  facintedge,g);
 
 theCommands.Add("fuseedge",
 		  "fuseedge shape",

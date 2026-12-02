@@ -42,12 +42,10 @@ static TCollection_AsciiString PRODINS("dins ");
 #include <TopOpeBRepTool_2d.hxx>
 
 #ifdef OCCT_DEBUG
-extern Standard_Boolean TopOpeBRep_GettraceSHA(const Standard_Integer i);
 extern Standard_Boolean TopOpeBRepBuild_GettraceSS();
 extern Standard_Boolean TopOpeBRepBuild_GetcontextSSCONNEX();
 extern Standard_Boolean TopOpeBRepBuild_GettraceCHK();
 TopOpeBRepBuild_Builder* LOCAL_PBUILDER_DEB = NULL;
-void debwesclo(const Standard_Integer) {}
 #endif
 
 //=======================================================================
@@ -151,20 +149,6 @@ const TopoDS_Face& TopOpeBRepBuild_WireEdgeSet::Face() const
 //=======================================================================
 void  TopOpeBRepBuild_WireEdgeSet::InitNeighbours(const TopoDS_Shape& E)
 {
-
-#ifdef DRAW
-  Standard_Boolean traceSS = TopOpeBRepBuild_GettraceSS();
-  Standard_Integer ista=myOMSS.FindIndex(E);Standard_Boolean tsh=(ista)?TopOpeBRep_GettraceSHA(ista) : Standard_False;
-
-  if (traceSS || tsh) {
-    TCollection_AsciiString str("#**** InitNeighbours");
-    if (tsh) str = str + " on WES edge " + SNameori(E);
-    str = str + " #****";
-    std::cout<<std::endl<<str<<std::endl;
-    if (tsh) debwesclo(ista);
-  }
-#endif
-
   mySubShapeExplorer.Init(E,mySubShapeType);
   myCurrentShape = E;
   FindNeighbours();
@@ -499,11 +483,6 @@ void TopOpeBRepBuild_WireEdgeSet::LocalD1(const TopoDS_Shape& SF,const TopoDS_Sh
 //=======================================================================
 Standard_Boolean TopOpeBRepBuild_WireEdgeSet::IsClosed(const TopoDS_Shape& E) const
 {
-#ifdef OCCT_DEBUG
-  Standard_Integer ista=myOMSS.FindIndex(E);Standard_Boolean tsh=(ista)?TopOpeBRep_GettraceSHA(ista):Standard_False;
-  if (tsh) debwesclo(ista);
-#endif
-
   const TopoDS_Edge& EE = TopoDS::Edge(E);
   Standard_Boolean closed = BRep_Tool::IsClosed(EE,myFace);
   if ( closed ) return Standard_True;

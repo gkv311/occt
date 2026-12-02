@@ -40,7 +40,6 @@
 #include <TopOpeBRepTool_ShapeExplorer.hxx>
 #include <TopOpeBRepTool_TOOL.hxx>
 
-#define MGhc3 Handle(Geom_Curve)
 #define MGhc2 Handle(Geom2d_Curve)
 
 #ifdef OCCT_DEBUG
@@ -645,8 +644,6 @@ void TopOpeBRepBuild_Builder::SplitSectionEdges()
 #define TheOUT (3)
 Standard_Integer GLOBAL_issp = 0; //++
 
-#define HASSD2d (2)
-#define HASSD3d (3)
 Standard_EXPORT Standard_Integer GLOBAL_hassd = 0; //++
 
 //=======================================================================
