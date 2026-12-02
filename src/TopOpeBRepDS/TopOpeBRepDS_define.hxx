@@ -34,32 +34,4 @@
 #include <TopOpeBRepDS_Config.hxx>
 #include <TopOpeBRepDS_Transition.hxx>
 
-#define MDSlioloi TopOpeBRepDS_ListIteratorOfListOfInterference
-#define MDSloi TopOpeBRepDS_ListOfInterference
-#define MDShi Handle(TopOpeBRepDS_Interference)
-#define MDShssi Handle(TopOpeBRepDS_ShapeShapeInterference)
-#define MDShcpi Handle(TopOpeBRepDS_CurvePointInterference)
-#define MDScpi TopOpeBRepDS_CurvePointInterference
-#define MDShevi Handle(TopOpeBRepDS_EdgeVertexInterference)
-#define MDSevi TopOpeBRepDS_EdgeVertexInterference
-#define MDShfei Handle(TopOpeBRepDS_FaceEdgeInterference)
-#define MDShsci Handle(TopOpeBRepDS_SurfaceCurveInterference)
-#define MDScux TopOpeBRepDS_CurveExplorer
-#define MDScud TopOpeBRepDS_CurveData
-#define MDScu TopOpeBRepDS_Curve
-#define MDSpox TopOpeBRepDS_PointExplorer
-#define MDSpod TopOpeBRepDS_PointData
-#define MDSpo TopOpeBRepDS_Point
-#define MDSii TopOpeBRepDS_InterferenceIterator
-#define MDShds Handle(TopOpeBRepDS_HDataStructure)
-#define MDSds TopOpeBRepDS_DataStructure
-#define MDSpds TopOpeBRepDS_PDataStructure
-#define MDSk TopOpeBRepDS_Kind
-#define MDSc TopOpeBRepDS_Config
-#define MDSt TopOpeBRepDS_Transition
-
-#define MDSsd TopOpeBRepDS_ShapeData
-#define MDSmosd TopOpeBRepDS_MapOfShapeData
-#define MDSitl TopOpeBRepDS_InterferenceTool
-
 #endif

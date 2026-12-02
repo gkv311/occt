@@ -35,11 +35,6 @@ static void FUN_Raise()
   throw Standard_ProgramError("Edge3dInterferenceTool");
 }
 
-#define POINT        (0)
-#define VERTEXonref  (1)
-#define VERTEXonOO   (2)
-#define VERTEXonOref (3)
-
 // myIsVertex :
 // ------------
 // POINT :<Eref> interfers with <E> at a point

@@ -19,7 +19,6 @@
 #include <TopOpeBRepDS_connex.hxx>
 #include <TopOpeBRepDS_CurvePointInterference.hxx>
 #include <TopOpeBRepDS_define.hxx>
-#include <TopOpeBRepDS_Dumper.hxx>
 #include <TopOpeBRepDS_Edge3dInterferenceTool.hxx>
 #include <TopOpeBRepDS_EdgeInterferenceTool.hxx>
 #include <TopOpeBRepDS_EdgeVertexInterference.hxx>
