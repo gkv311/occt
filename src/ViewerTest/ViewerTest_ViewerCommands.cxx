@@ -632,13 +632,13 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
   if (theParams.Offset.x() != 0)
   {
     aPxTopLeft.x() = theParams.Offset.x();
-    if (theParams.IsSizeInDips)
+    if (theParams.IsSizeInDips && Abs(aPxTopLeft.x()) > 1.0)
       aPxTopLeft.x() *= aDpiScale;
   }
   if (theParams.Offset.y() != 0)
   {
     aPxTopLeft.y() = theParams.Offset.y();
-    if (theParams.IsSizeInDips)
+    if (theParams.IsSizeInDips && Abs(aPxTopLeft.y()) > 1.0)
       aPxTopLeft.y() *= aDpiScale;
   }
   if (theParams.Size.x() != 0)
@@ -651,7 +651,7 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
     {
       aPxSize.x() = aPxSize.x() * double(aScreenSize.x());
     }
-    else if (theParams.IsSizeInDips)
+    else if (theParams.IsSizeInDips && Abs(aPxSize.x()) > 1.0)
     {
       aPxSize.x() *= aDpiScale;
     }
@@ -666,7 +666,7 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
     {
       aPxSize.y() = aPxSize.y() * double(aScreenSize.y());
     }
-    else if (theParams.IsSizeInDips)
+    else if (theParams.IsSizeInDips && Abs(aPxSize.x()) > 1.0)
     {
       aPxSize.y() *= aDpiScale;
     }
