@@ -47,7 +47,6 @@ TopOpeBRepBuild_FuseFace.lxx
 TopOpeBRepBuild_GIter.cxx
 TopOpeBRepBuild_GIter.hxx
 TopOpeBRepBuild_Grid.cxx
-TopOpeBRepBuild_Griddump.cxx
 TopOpeBRepBuild_GridEE.cxx
 TopOpeBRepBuild_GridFF.cxx
 TopOpeBRepBuild_GridSS.cxx
@@ -111,7 +110,6 @@ TopOpeBRepBuild_Tools.cxx
 TopOpeBRepBuild_Tools.hxx
 TopOpeBRepBuild_Tools2d.cxx
 TopOpeBRepBuild_Tools2d.hxx
-TopOpeBRepBuild_Tools_1.cxx
 TopOpeBRepBuild_trace.cxx
 TopOpeBRepBuild_VertexInfo.cxx
 TopOpeBRepBuild_VertexInfo.hxx

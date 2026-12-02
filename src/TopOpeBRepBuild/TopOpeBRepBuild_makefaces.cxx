@@ -47,7 +47,6 @@ Standard_EXPORT Standard_Boolean DEBpurclo = Standard_False;
 void debpurclo() {}
 void debpurclomess(Standard_Integer i){std::cout<<"++ debpurclo "<<i<<std::endl;debpurclo();}
 Standard_EXPORT void debcorriso(const Standard_Integer i) {std::cout<<"++ debcorriso "<<i<<std::endl;}
-extern void* GFABUMAKEFACEPWES_DEB;
 #endif
 
 #ifdef DRAW
@@ -73,7 +72,6 @@ void TopOpeBRepBuild_Builder::GWESMakeFaces
   DEBSHASET(s,"#--- GWESMakeFaces ",WES," ");
   if(tSPS){ GdumpSHA(FF,(Standard_Address)s.ToCString());std::cout<<std::endl; WES.DumpSS();}
   if(tSPS){debwesmf(iF);}
-  GFABUMAKEFACEPWES_DEB = (void*)&WES;
 #endif
   
   const Standard_Boolean ForceClass = Standard_True;

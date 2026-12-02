@@ -42,8 +42,6 @@ Standard_EXPORT void debON(const Standard_Integer iF, const TopAbs_State TB1,con
 {std::cout<<"++ debON "<<iF<<" :TB1=";TopAbs::Print(TB1,std::cout);std::cout<<",TB2=";TopAbs::Print(TB2,std::cout);std::cout<<std::endl;}
 Standard_EXPORT void debfillonf(const Standard_Integer iF)
 {std::cout<<"++ debfillonf "<<iF<<" "<<std::endl;}
-Standard_EXPORT void debfillone(const Standard_Integer iE)
-{std::cout<<"++ debfillone "<<iE<<" "<<std::endl;}
 Standard_EXPORT void debfillonfe(){}
 Standard_EXPORT void debfillonfemess(const Standard_Integer f,const Standard_Integer e)
 {std::cout<<"++ debfillonfe f"<<f<<" e"<<e<<std::endl;debfillonfe();}
@@ -59,8 +57,6 @@ Standard_EXPORT Standard_Boolean DEBTEFOR(const TopOpeBRepBuild_Builder& B,const
 #endif
 
 #ifdef OCCT_DEBUG
-Standard_EXPORT void FUN_RaiseON()
-{throw Standard_Failure("BuilderON");}
 static void FUN_cout(const TopoDS_Shape& eON)
 {
   TopAbs_Orientation oE = eON.Orientation();
@@ -1099,9 +1095,6 @@ void TopOpeBRepBuild_BuilderON::GFillONPartsWES2(const Handle(TopOpeBRepDS_Inter
   yap6b = yap6b && eONFS; //xpu240898
   yap6b = yap6b && !eghassd3d;//  yap6b = yap6b && !eghassd3dON; 
   if (yap6b) {
-#ifdef OCCT_DEBUG
-//    FUN_RaiseON();
-#endif
     yap2 = Standard_True;
   }
  

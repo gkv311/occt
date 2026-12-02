@@ -60,9 +60,6 @@
 
 //#include <Approx.hxx>
 #ifdef OCCT_DEBUG
-#include <TopOpeBRepTool_KRO.hxx>
-TOPKRO KRO_CURVETOOL_APPRO("approximation");
-extern Standard_Boolean TopOpeBRepTool_GettraceKRO();
 extern Standard_Boolean TopOpeBRepTool_GettracePCURV();
 extern Standard_Boolean TopOpeBRepTool_GettraceCHKBSPL();
 #endif
@@ -319,10 +316,6 @@ Standard_Boolean  TopOpeBRepTool_CurveTool::MakeCurves
   Standard_Real tol3d,tol2d;
   myGeomTool.GetTolerances(tol3d,tol2d);
   Standard_Integer NbPntMax = myGeomTool.NbPntMax();
-
-#ifdef OCCT_DEBUG
-  if (TopOpeBRepTool_GettraceKRO()) KRO_CURVETOOL_APPRO.Start();
-#endif
 
 //----------------------------------
 ///*
@@ -725,9 +718,6 @@ Standard_Boolean  TopOpeBRepTool_CurveTool::MakeCurves
     cbsc2ds.FixTangent(bf, bl);
   }
   
-#ifdef OCCT_DEBUG
-  if (TopOpeBRepTool_GettraceKRO()) KRO_CURVETOOL_APPRO.Stop();
-#endif
 //  std::cout << "MakeCurves end" << std::endl;
 
   return Standard_True;

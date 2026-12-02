@@ -26,7 +26,6 @@
 #include <TopOpeBRepDS_connex.hxx>
 #include <TopOpeBRepTool_SC.hxx>
 
-#define MDShcpi Handle(TopOpeBRepDS_CurvePointInterference)
 #define MAKECPI(IJKLM) (Handle(TopOpeBRepDS_CurvePointInterference)::DownCast(IJKLM))
 
 //------------------------------------------------------
