@@ -60,7 +60,6 @@
 
 #ifdef DRAW
 #include <TopOpeBRepTool_DRAW.hxx>
-#include <TopOpeBRepDS_DRAW.hxx>
 #include <TopOpeBRepDS_ShapeShapeInterference.hxx>
 #endif
 
@@ -115,8 +114,6 @@ static Standard_Integer FUN_getG(const gp_Pnt& P,const TopOpeBRepDS_ListOfInterf
 //----------------------------------------------------------------------	
 
 #define SPLITEDGE      ( 0)
-#define INCREASEPERIOD ( 1)
-#define DECREASEPERIOD (-1)
 	
 static Standard_Boolean FUN_EPIforEvisoONperiodicF
 (const TopoDS_Edge& E,const TopoDS_Face& F,const TopOpeBRepDS_ListOfInterference& EPIlist,const Handle(TopOpeBRepDS_HDataStructure)& HDS,TopOpeBRepDS_ListOfInterference& loCPI)

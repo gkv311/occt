@@ -44,9 +44,6 @@ void TopOpeBRepDS_Reducer::ProcessEdgeInterferences()
 void TopOpeBRepDS_Reducer::ProcessFaceInterferences
 (const TopOpeBRepDS_DataMapOfShapeListOfShapeOn1State& M)
 {
-  //modified by NIZHNY-MZV  Tue Nov 16 16:12:15 1999
-  //FUN_ds_FEIGb1TO0(myHDS,M); //xpu250199
-
   TopOpeBRepDS_FIR fir(myHDS);
   fir.ProcessFaceInterferences(M);
 }
