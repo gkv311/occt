@@ -44,6 +44,7 @@
 #include <TopOpeBRepDS_Transition.hxx>
 #include <TopOpeBRepTool_2d.hxx>
 #include <TopOpeBRepTool_ShapeExplorer.hxx>
+#include <TopOpeBRepTool_ShapeTool.hxx>
 
 //define parameter division number as 10*e^(-PI) = 0.43213918
 const Standard_Real PAR_T = 0.43213918;
@@ -1016,7 +1017,15 @@ void TopOpeBRepBuild_Builder1::GFillEdgeSameDomWES(const TopoDS_Shape& EOR,
   }
 } // GFillEdgeWES
 
-extern Standard_Boolean TopOpeBRepBuild_FUN_aresamegeom(const TopoDS_Shape& S1,const TopoDS_Shape& S2);
+//! Checks whether two shapes have same underlying geometry.
+static Standard_Boolean TopOpeBRepBuild_FUN_aresamegeom(const TopoDS_Shape& S1,const TopoDS_Shape& S2)
+{
+  TopoDS_Shape SF1 = S1;
+  SF1.Orientation(TopAbs_FORWARD);
+  TopoDS_Shape SF2 = S2;
+  SF2.Orientation(TopAbs_FORWARD);
+  return TopOpeBRepTool_ShapeTool::ShapesSameOriented(SF1, SF2);
+}
 
 //=======================================================================
 //function : PerformONParts
