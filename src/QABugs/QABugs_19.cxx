@@ -4826,26 +4826,6 @@ static Standard_Integer OCC27048(Draw_Interpretor& theDI, Standard_Integer theAr
 }
 
 //========================================================================
-//function : OCC27318
-//purpose  : Creates a box that is not listed in map of AIS objects of ViewerTest
-//========================================================================
-static Standard_Integer OCC27318 (Draw_Interpretor& /*theDI*/, Standard_Integer /*theArgc*/, const char** theArgv)
-{
-  const Handle(AIS_InteractiveContext)& aCtx = ViewerTest::GetAISContext();
-  if (aCtx.IsNull())
-  {
-    std::cout << "No interactive context. Use 'vinit' command before " << theArgv[0] << "\n";
-    return 1;
-  }
-
-  TopoDS_Shape aBox = BRepPrimAPI_MakeBox (20, 20, 20).Shape();
-  Handle(AIS_Shape) aBoxObj = new AIS_Shape (aBox);
-  aCtx->Display (aBoxObj, Standard_True);
-
-  return 0;
-}
-
-//========================================================================
 //function : OCC27523
 //purpose  : Checks recomputation of deactivated selection mode after object's redisplaying
 //========================================================================
@@ -5320,10 +5300,7 @@ void QABugs::Commands_19(Draw_Interpretor& theCommands) {
   theCommands.Add ("OCC27048",
                    "OCC27048 surf U V N\nCalculate value of surface N times in the point (U, V)",
                    __FILE__, OCC27048, group);
-  
-  theCommands.Add ("OCC27318",
-                   "OCC27318: Creates a box that is not listed in map of AIS objects of ViewerTest",
-                   __FILE__, OCC27318, group);
+
   theCommands.Add ("OCC27523",
                    "OCC27523: Checks recomputation of deactivated selection mode after object's redisplaying",
                    __FILE__, OCC27523, group);
