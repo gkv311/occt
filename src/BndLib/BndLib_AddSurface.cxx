@@ -228,12 +228,22 @@ void ComputePolesIndexes(const TColStd_Array1OfReal &theKnots,
   Standard_Integer &theOutMinIdx,
   Standard_Integer &theOutMaxIdx)
 {
+  const auto putIndexInRange = [&theKnots](double theParam, int theIndex) -> int
+  {
+    if (theParam < theKnots.First())
+      return theKnots.Lower();
+    else if (theParam > theKnots.Last())
+      return theKnots.Upper();
+
+    return theIndex;
+  };
+
   BSplCLib::Hunt(theKnots, theMin, theOutMinIdx);
-  theOutMinIdx = Max(theOutMinIdx, theKnots.Lower());
+  theOutMinIdx = putIndexInRange(theMin, theOutMinIdx);
 
   BSplCLib::Hunt(theKnots, theMax, theOutMaxIdx);
   theOutMaxIdx++;
-  theOutMaxIdx = Min(theOutMaxIdx, theKnots.Upper());
+  theOutMaxIdx = putIndexInRange(theMax, theOutMaxIdx);
   Standard_Integer mult = theMults(theOutMaxIdx);
 
   theOutMinIdx = BSplCLib::PoleIndex(theDegree, theOutMinIdx, theIsPeriodic, theMults) + 1;
