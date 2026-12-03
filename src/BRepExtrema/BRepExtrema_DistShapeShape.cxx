@@ -786,6 +786,9 @@ Standard_Boolean BRepExtrema_DistShapeShape::SolidTreatment(const TopoDS_Shape& 
                                                             const Message_ProgressRange& theRange)
 {
   const Standard_Integer aMapSize = theVertexMap.Extent();
+  if (aMapSize == 0)
+    return false;
+
   const Standard_Integer aMinTaskSize = 3;
   const Handle(OSD_ThreadPool)& aThreadPool = OSD_ThreadPool::DefaultPool();
   const Standard_Integer aNbThreads = aThreadPool->NbThreads();
