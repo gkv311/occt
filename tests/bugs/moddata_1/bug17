@@ -1,3 +1,5 @@
+puts "REQUIRED All: Faulty shapes in variables faulty_1 to faulty_2"
+
 puts "================"
 puts "OCC17"
 puts "================"
