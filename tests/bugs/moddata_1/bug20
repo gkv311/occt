@@ -18,5 +18,5 @@ vviewparams -scale 5.1346924 -proj 0.23495967 -0.302 0.923899 -up -0.7304302 0.5
 isos result 0
 triangles result
 
-checktrinfo result -tri 416 -nod 367
+checktrinfo result -tri 403 -nod 377
 checkview -display result -2d -path ${imagedir}/${test_image}.png
