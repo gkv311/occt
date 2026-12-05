@@ -21,6 +21,23 @@
 // =======================================================================
 void Standard_Dump::AddValuesSeparator (Standard_OStream& theOStream)
 {
+  if (std::stringbuf* aBuff = dynamic_cast<std::stringbuf*>(theOStream.rdbuf()))
+  {
+    // optimized path for std::stringstream
+    const std::streamoff aSize = aBuff->pubseekoff(0, std::ios_base::end, std::ios_base::in);
+    if (aSize > 0)
+    {
+      char aTail[2] = {};
+      const std::streamoff aNbTail = aSize > 2 ? 2 : aSize;
+      aBuff->pubseekoff(-aNbTail, std::ios_base::end, std::ios_base::in);
+      aBuff->sgetn(aTail, std::streamsize(aNbTail));
+      if (aTail[aNbTail - 1] != '{' && !(aNbTail == 2 && aTail[0] == ',' && aTail[1] == ' '))
+        theOStream << ", ";
+    }
+    return;
+  }
+
+  // slow fallback copying stream content to check the tail
   Standard_SStream aStream;
   aStream << theOStream.rdbuf();
   TCollection_AsciiString aStreamStr = Standard_Dump::Text (aStream);

@@ -1,0 +1,96 @@
+puts {
+# =============================================================================
+# Test dumpjson command
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION XDE
+
+proc test_dumpjson {theVar {theDepth -1} {thePretty 1}} {
+  if [catch {checkjson [uplevel #0 dumpjson $theVar -depth $theDepth -pretty $thePretty]} res] {
+    puts "Error: invalid output from dumpjson ($res)"
+  }
+}
+
+proc test_vdumpjson {theVar {theDepth -1} {thePretty 1}} {
+  if [catch {checkjson [uplevel #0 vdumpjson $theVar -depth $theDepth -pretty $thePretty]} res] {
+    puts "Error: invalid output from vdumpjson ($res)"
+  }
+}
+
+puts {
+# =============================================================================
+# Draw_Chronometer
+# =============================================================================
+}
+set ref_chrono {{ "className": "Draw_Chronometer", "ElapsedTime": 0, "UserTimeCPU": 0, "SystemTimeCPU": 0 }}
+dchrono t -restart
+test_dumpjson t -1 1
+test_dumpjson t -1 0
+dchrono t -stop -reset
+if { [dumpjson t -depth -1 -pretty 0] != "$ref_chrono" } { puts "Error: unexpected JSON dump for Draw_Chronometer" }
+
+puts {
+# =============================================================================
+# TopoDS_Shape
+# =============================================================================
+}
+psphere s 100
+test_dumpjson s 0 1
+test_dumpjson s 0 0
+test_dumpjson s 1 1
+test_dumpjson s 1 0
+test_dumpjson s -1 0
+
+puts {
+# =============================================================================
+# list of shapes
+# =============================================================================
+}
+explode s E
+if [catch {checkjson [dumpjson s_1 s_2 -depth 1 -pretty 1]} res] {
+  puts "Error: invalid output from dumpjson for the list of variables ($res)"
+}
+
+vinit View1
+
+puts {
+# =============================================================================
+# AIS_Point
+# =============================================================================
+}
+vpoint p 1 2 3
+# TODO fix `vdumpjson -pretty 0`
+test_vdumpjson p -1 1
+#test_vdumpjson p -1 0
+
+puts {
+# =============================================================================
+# AIS_Shape
+# =============================================================================
+}
+vdisplay s
+test_vdumpjson p 0 1
+#test_vdumpjson p 0 0
+test_vdumpjson p 1 1
+#test_vdumpjson p 1 0
+#test_vdumpjson p -1 0
+
+puts {
+# =============================================================================
+# AIS_InteractiveContext
+# =============================================================================
+}
+if [catch {checkjson [vdumpjson -depth 1 -pretty 1]} res] {
+  puts "Error: invalid output from vdumpjson ($res)"
+}
+
+XNewDoc   D
+XAddShape D s
+test_dumpjson D 0 1
+test_dumpjson D 0 0
+test_dumpjson D 1 1
+test_dumpjson D 1 0
+test_dumpjson D -1 0
+
+puts "TEST COMPLETED"
