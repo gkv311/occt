@@ -1,7 +1,25 @@
 #!/bin/bash
 
 aDrawShPath=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
-source "${aDrawShPath}/env.sh" "$1"
+
+# split arguments between env.sh and DRAWEXE
+anEnvArgs=()
+while [ "$#" -gt 0 ]
+do
+  case "$1" in
+    r|release|d|debug|i|relwithdeb|cbp|xcd|xcode)
+      anEnvArgs+=("$1")
+      shift
+      ;;
+    *)
+      break;
+      ;;
+  esac
+done
+anExeArgs=("$@")
+
+# extra empty arguments protect env.sh from parsing remaining arguments
+source "${aDrawShPath}/env.sh" "${anEnvArgs[@]}" "" ""
 
 echo 'Hint: use "pload ALL" command to load standard commands'
-DRAWEXE
+DRAWEXE "${anExeArgs[@]}"
