@@ -53,15 +53,15 @@ if exist "%CASROOT%\custom.bat" (
   call "%CASROOT%\custom.bat" %1 %2 %3 %4 %5
 )
 
-rem ----- Read script arguments (override local settings) -----
-if not ["%1"]    == [""]      set "VCVER=%1"
-if not ["%2"]    == [""]      set "ARCH=%2"
-if /I ["%ARCH%"] == ["win32"] set "ARCH=32"
-if /I ["%ARCH%"] == ["win64"] set "ARCH=64"
-if /I ["%3"]     == ["debug"] set "CASDEB=d"
-if /I ["%3"]     == ["d"]     set "CASDEB=d"
-if /I ["%3"]     == ["i"]     set "CASDEB=i"
-if /I ["%3"]     == ["relwithdeb"] set "CASDEB=i"
+rem ----- Read script arguments (override local settings) ------
+set "ARG_UNKNOWN="
+call :parseArgument "%~1"
+call :parseArgument "%~2"
+call :parseArgument "%~3"
+if not ["%ARG_UNKNOWN%"] == [""] (
+  echo "Syntax error at '%ARG_UNKNOWN%'"
+  exit /B 1
+)
 
 rem Decode VCVER variable and define related ones:
 rem
@@ -132,8 +132,7 @@ if not "%DevEnvDir%" == "" (
 ) else if /I "%VCFMT%" == "gcc" (
   rem MinGW
 ) else (
-  echo Error: first argument ^(%VCVER%^) should specify supported version of Visual C++, 
-  echo one of: 
+  echo Error: unrecongnized compiler id ^(%VCVER%^) is not from the list
   echo vc9   = VS 2008 ^(SP1^)
   echo vc10  = VS 2010 ^(SP3^)
   echo vc11  = VS 2012 ^(SP3^)
@@ -143,7 +142,7 @@ if not "%DevEnvDir%" == "" (
   echo vc142 = VS 2019
   echo vc143 = VS 2022
   echo vclang = VS 2019 with ClangCL toolset
-  exit /B
+  exit /B 1
 )
 
 rem ----- Parsing vcvarsall for qt samples and define PlatformToolset -----
@@ -186,7 +185,7 @@ if /I "%VCFMT%" == "vc9" (
   rem MinGW
 ) else (
   echo Error: wrong VS identifier
-  exit /B
+  exit /B 1
 )
 
 if ["%CSF_OPT_LIB32D%"] == [""] set "CSF_OPT_LIB32D=%CSF_OPT_LIB32%"
@@ -294,7 +293,8 @@ if exist "%CSF_OCCTResourcePath%\DrawResources" (
   set "DRAWHOME=%CSF_OCCTResourcePath%\DrawResources"
   set "CSF_DrawPluginDefaults=%DRAWHOME%"
 )
-goto :eof
+rem Return 0 on success (reset errorLevel)
+exit /B 0
 
 :concatCmplInc
 set "CSF_OPT_CMPL=%CSF_OPT_CMPL% -I%1"
@@ -310,4 +310,37 @@ goto :eof
 rem Compiler options for Code::Blocks: -L for gcc/mingw and /LIBPATH for msvc
 rem set "OPT_LIB64=%OPT_LIB64% /LIBPATH:%1"
 set "OPT_LIB64=%OPT_LIB64% -L%1"
+goto :eof
+
+rem Process a single argument, skip empty and put unrecongnized value into %UNKNOWN_ARG%.
+:parseArgument
+if ["%~1"] == [""] goto :eof
+set "anArg=%~1"
+if /I ["%anArg:~0,2%"] == ["vc"] (
+  set "VCVER=%anArg%"
+) else if /I ["%anArg%"] == ["gcc"] (
+  set "VCVER=%anArg%"
+) else if /I ["%anArg%"] == ["win32"] (
+  set "ARCH=32"
+) else if /I ["%anArg%"] == ["32"] (
+  set "ARCH=32"
+) else if /I ["%anArg%"] == ["win64"] (
+  set "ARCH=64"
+) else if /I ["%anArg%"] == ["64"] (
+  set "ARCH=64"
+) else if /I ["%anArg%"] == ["release"] (
+  set "CASDEB="
+) else if /I ["%anArg%"] == ["r"] (
+  set "CASDEB="
+) else if /I ["%anArg%"] == ["debug"] (
+  set "CASDEB=d"
+) else if /I ["%anArg%"] == ["d"] (
+  set "CASDEB=d"
+) else if /I ["%anArg%"] == ["relwithdeb"] (
+  set "CASDEB=i"
+) else if /I ["%anArg%"] == ["i"] (
+  set "CASDEB=i"
+) else (
+  set "ARG_UNKNOWN=%anArg%"
+)
 goto :eof
