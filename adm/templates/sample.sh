@@ -12,11 +12,10 @@ if [ "$1" == "" ]; then
   echo    Tutorial
 fi
 
-
-aCurrentPath="$PWD"
-aScriptPath=${BASH_SOURCE%/*}; if [ -d "${aScriptPath}" ]; then cd "$aScriptPath"; fi; aScriptPath="$PWD";
-
-source "${aScriptPath}/env.sh" "$2"
+# get the script directory
+command -v realpath > /dev/null || { echo "Error: realpath command not found" }
+aSampleShPath=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+source "${aSampleShPath}/env.sh" "$2"
 
 if test "${QTDIR}" == ""; then
   if [ -d "$QTDIR%\qml" ];
@@ -34,5 +33,4 @@ fi
 
 export CSF_OCCTOverviewSampleCodePath="${CSF_OCCTSamplesPath}/OCCTOverview/code"
 
-cd ${aCurrentPath}
 "$EXE_PATH"

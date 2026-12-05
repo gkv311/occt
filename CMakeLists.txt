@@ -1059,7 +1059,7 @@ set (SUB_CUSTOM_NAME "custom_${COMPILER}_${COMPILER_BITNESS}.${SCRIPT_EXT}")
 if (WIN32)
   set (ADDITIONAL_CUSTOM_CONTENT "\nif exist \"%~dp0${SUB_CUSTOM_NAME}\" (\n  call \"%~dp0${SUB_CUSTOM_NAME}\" %1 %2 %3 \n)")
 else()
-  set (ADDITIONAL_CUSTOM_CONTENT "\nif [ -e \"\${aScriptPath}/${SUB_CUSTOM_NAME}\" ]; then\n  source \"\${aScriptPath}/${SUB_CUSTOM_NAME}\" \"\$1\" \"\$2\" \nfi")
+  set (ADDITIONAL_CUSTOM_CONTENT "\naCustomShPath=\$(dirname -- \"\$(realpath -- \"\${BASH_SOURCE\[0\]}\")\")\nif [ -e \"\${aCustomShPath}/${SUB_CUSTOM_NAME}\" ]; then\n  source \"\${aCustomShPath}/${SUB_CUSTOM_NAME}\" \"\$1\" \"\$2\" \nfi")
 endif()
 
  # change custom.bat/sh
@@ -1101,6 +1101,14 @@ if (BUILD_SAMPLES_MFC OR BUILD_SAMPLES_QT)
   OCCT_COPY_FILE_OR_DIR    ("adm/templates/sample.${SCRIPT_EXT}" "${CMAKE_BINARY_DIR}")
 endif()
 
+set (CASDEB_DEFAULT "")
+if (SINGLE_GENERATOR)
+  if ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+    set (CASDEB_DEFAULT "d")
+  elseif ("${CMAKE_BUILD_TYPE}" STREQUAL "RelWithDebInfo")
+    set (CASDEB_DEFAULT "i")
+  endif()
+endif()
 if (WIN32)
   # env script for draw in building environment
   OCCT_CONFIGURE ("adm/templates/env.${SCRIPT_EXT}.in" "env.${SCRIPT_EXT}")

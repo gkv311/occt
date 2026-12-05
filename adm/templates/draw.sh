@@ -1,10 +1,27 @@
 #!/bin/bash
 
-aCurrentPath="$PWD"
-aScriptPath=${BASH_SOURCE%/*}; if [ -d "${aScriptPath}" ]; then cd "$aScriptPath"; fi; aScriptPath="$PWD";
+command -v realpath > /dev/null || { echo "Error: realpath command not found" }
+aDrawShPath=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
 
-source "${aScriptPath}/env.sh" "$1"
+# split arguments between env.sh and DRAWEXE
+anEnvArgs=()
+while [ "$#" -gt 0 ]
+do
+  case "$1" in
+    r|release|d|debug|i|relwithdeb|cbp|xcd|xcode)
+      anEnvArgs+=("$1")
+      shift
+      ;;
+    *)
+      break;
+      ;;
+  esac
+done
+anExeArgs=("$@")
+
+# clear the positional arguments
+set --
+source "${aDrawShPath}/env.sh" "${anEnvArgs[@]}"
 
 echo 'Hint: use "pload ALL" command to load standard commands'
-cd ${aCurrentPath}
-DRAWEXE
+DRAWEXE "${anExeArgs[@]}"
