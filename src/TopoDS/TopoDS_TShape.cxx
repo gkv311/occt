@@ -25,7 +25,7 @@ IMPLEMENT_STANDARD_RTTIEXT(TopoDS_TShape,Standard_Transient)
 //function : DumpJson
 //purpose  : 
 //=======================================================================
-void TopoDS_TShape::DumpJson (Standard_OStream& theOStream, Standard_Integer) const
+void TopoDS_TShape::DumpJson (Standard_OStream& theOStream, Standard_Integer theDepth) const
 {
   OCCT_DUMP_TRANSIENT_CLASS_BEGIN (theOStream)
 
@@ -45,4 +45,21 @@ void TopoDS_TShape::DumpJson (Standard_OStream& theOStream, Standard_Integer) co
   OCCT_DUMP_FIELD_VALUE_NUMERICAL (theOStream, Closed())
   OCCT_DUMP_FIELD_VALUE_NUMERICAL (theOStream, Infinite())
   OCCT_DUMP_FIELD_VALUE_NUMERICAL (theOStream, Convex())
+
+  if (theDepth == 0 || myShapes.IsEmpty())
+    return;
+
+  Standard_Dump::AddValuesSeparator (theOStream);
+  theOStream << "\"Shapes\": [";
+  int aChildIndex = 0;
+  for (const TopoDS_Shape& aChildIter : myShapes)
+  {
+    ++aChildIndex;
+    theOStream << "{";
+    aChildIter.DumpJson(theOStream, theDepth);
+    theOStream << "}";
+    if (aChildIndex < myShapes.Size())
+      theOStream << ",";
+  }
+  theOStream << "]";
 }
