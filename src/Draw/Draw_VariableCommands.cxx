@@ -543,25 +543,59 @@ static Standard_Integer dump(Draw_Interpretor& theDI,
     return 1;
   }
 
+  int anIndex = 0;
   for (const Handle(Draw_Drawable3D)& aDraw : aList)
   {
+    ++anIndex;
+
     Standard_SStream aStream;
     aStream.precision(15);
+
+    // current object name
+    if (toDumpJson)
+    {
+      // open the list of objects
+      if (aList.Size() > 1 && anIndex == 1)
+        theDI << (isPrettyFormat ? "{\n" : "{ ");
+
+      if (aList.Size() > 1)
+        theDI << "  \"" << aDraw->Name() << "\": ";
+    }
+    else
+    {
+      theDI << "\n\n*********** Dump of " << aDraw->Name() << " *************\n";
+    }
+
     if (toDumpJson)
     {
       aDraw->DumpJson(aStream, aDumpDepth);
       if (isPrettyFormat)
       {
-        theDI << Standard_Dump::FormatJson(aStream, 2);
+        TCollection_AsciiString aJson = Standard_Dump::FormatJson(aStream, aList.Size() > 1 ? 4 : 2);
+        if (aList.Size() > 1 && !aJson.IsEmpty() && aJson.Value(aJson.Length()) == '}')
+        {
+          aJson.SetValue(aJson.Length(), ' ');
+          theDI << aJson << " }";
+        }
+        else
+        {
+          theDI << aJson;
+        }
       }
       else
       {
-        theDI << aStream;
+        theDI << "{ " << aStream << " }";
       }
+
+      if (aList.Size() > 1 && anIndex != aList.Size())
+        theDI << (isPrettyFormat ? ",\n" : ",");
+
+      // close the list of objects
+      if (aList.Size() > 1 && anIndex == aList.Size())
+        theDI << (isPrettyFormat ? "\n}" : " }");
     }
     else
     {
-      theDI << "\n\n*********** Dump of " << aDraw->Name() << " *************\n";
       aDraw->Dump(aStream);
       theDI << aStream;
     }
