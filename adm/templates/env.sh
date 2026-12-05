@@ -1,8 +1,5 @@
 #!/bin/bash
 
-# go to the script directory
-aScriptPath=${BASH_SOURCE%/*}; if [ -d "${aScriptPath}" ]; then cd "$aScriptPath"; fi; aScriptPath="$PWD";
-
 aSystem=`uname -s`
 
 # Reset values
@@ -33,12 +30,13 @@ export CSF_OPT_BIN32=""
 export CSF_OPT_BIN64=""
 
 # ----- Set local settings -----
-if [ "${CASROOT}" != "" ] && [ -d "${aScriptPath}/${CASROOT}" ]; then
-  export CASROOT="${aScriptPath}/${CASROOT}"
-fi
+anEnvShPath=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
 if [ "${CASROOT}" == "" ]; then
-  export CASROOT="${aScriptPath}"
+  export CASROOT="${anEnvShPath}"
+elif [ "${CASROOT}" != "" ] && [ -d "${anEnvShPath}/${CASROOT}" ]; then
+  export CASROOT="${anEnvShPath}/${CASROOT}"
 fi
+
 if [ -e "${CASROOT}/custom.sh" ]; then source "${CASROOT}/custom.sh"; fi
 
 # Read script arguments
