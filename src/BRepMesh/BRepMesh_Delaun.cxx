@@ -30,45 +30,37 @@
 #include <BRepMesh_Vertex.hxx>
 #include <BRepMesh_Triangle.hxx>
 
+#include <math_Xoshiro256.hxx>
 #include <NCollection_Vector.hxx>
 
 #include <algorithm>
 #include <stack>
 
-const Standard_Real AngDeviation1Deg  = M_PI/180.;
-const Standard_Real AngDeviation90Deg = 90 * AngDeviation1Deg;
-const Standard_Real Angle2PI          = 2 * M_PI;
+constexpr Standard_Real AngDeviation1Deg  = M_PI/180.;
+constexpr Standard_Real AngDeviation90Deg = 90 * AngDeviation1Deg;
+constexpr Standard_Real Angle2PI          = 2 * M_PI;
 
-const Standard_Real Precision    = Precision::PConfusion();
-const Standard_Real Precision2   = Precision * Precision;
+constexpr Standard_Real Precision    = Precision::PConfusion();
+constexpr Standard_Real Precision2   = Precision * Precision;
 
-namespace {
-  //! Sort two points in projection on vector (1,1)
-  struct ComparatorOfVertexOfDelaun 
+namespace
+{
+
+  //! Shuffles the indices with a Fisher-Yates shuffle using a fixed seed.
+  //! This replaces the former projection sort: a spatially sorted insertion order
+  //! can repeat triangle construction on some inputs and slows the meshing down.
+  static void orderVericesDeterministic(IMeshData::VectorOfInteger& theIndices)
   {
-    bool operator() (const BRepMesh_Vertex& theLeft, const BRepMesh_Vertex& theRight)
+    const int aLower  = theIndices.Lower();
+    const int anUpper = theIndices.Upper();
+    math_Xoshiro256 aRandom(0x9E3779B97F4A7C15ULL);
+    for (int i = anUpper; i > aLower; --i)
     {
-      return theLeft.Coord().X() + theLeft.Coord().Y() < theRight.Coord().X() + theRight.Coord().Y();
+      const int aSpan = i - aLower + 1;
+      const int aSwap = aLower + static_cast<int>(aRandom.NextInt() % static_cast<uint64_t>(aSpan));
+      std::swap(theIndices[i], theIndices[aSwap]);
     }
-  };
-
-  //! Sort two points in projection on vector (1,1)
-  struct ComparatorOfIndexedVertexOfDelaun
-  {
-  public:
-    ComparatorOfIndexedVertexOfDelaun (const Handle(BRepMesh_DataStructureOfDelaun)& theDS)
-      : myStructure(theDS) {}
-  
-    bool operator() (Standard_Integer theLeft, Standard_Integer theRight)
-    {
-      const BRepMesh_Vertex& aLeft  = myStructure->GetNode(theLeft);
-      const BRepMesh_Vertex& aRight = myStructure->GetNode(theRight);
-      return ComparatorOfVertexOfDelaun() (aLeft, aRight);
-    }
-
-  private:
-    Handle(BRepMesh_DataStructureOfDelaun) myStructure;
-  };
+  }
 
   void UpdateBndBox(const gp_XY& thePnt1, const gp_XY& thePnt2, Bnd_B2d& theBox)
   {
@@ -260,9 +252,7 @@ void BRepMesh_Delaun::perform(IMeshData::VectorOfInteger& theVertexIndices,
   initCirclesTool (aBox, theCellsCountU, theCellsCountV);
   superMesh       (aBox);
 
-  ComparatorOfIndexedVertexOfDelaun aCmp(myMeshData);
-  std::make_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
-  std::sort_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
+  orderVericesDeterministic(theVertexIndices);
 
   compute( theVertexIndices );
 }
@@ -2241,9 +2231,7 @@ void BRepMesh_Delaun::RemoveVertex( const BRepMesh_Vertex& theVertex )
 void BRepMesh_Delaun::AddVertices(IMeshData::VectorOfInteger&  theVertices,
                                   const Message_ProgressRange& theRange)
 {
-  ComparatorOfIndexedVertexOfDelaun aCmp(myMeshData);
-  std::make_heap(theVertices.begin(), theVertices.end(), aCmp);
-  std::sort_heap(theVertices.begin(), theVertices.end(), aCmp);
+  orderVericesDeterministic(theVertices);
 
   createTrianglesOnNewVertices(theVertices, theRange);
 }
