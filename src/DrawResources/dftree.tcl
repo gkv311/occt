@@ -78,8 +78,8 @@ proc dftree { DDF_Browser } {
 ##	    ]
 
   set w .$DDF_Browser
-  toplevel $w -width 700 -height 400 -background bisque3
-  wm minsize $w 700 400
+  toplevel $w -width [uiScale 700] -height [uiScale 400] -background bisque3
+  wm minsize $w      [uiScale 700]         [uiScale 400]
 
   ########
   # Tree #

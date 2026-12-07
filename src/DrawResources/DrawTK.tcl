@@ -47,6 +47,28 @@ proc fillloadmenu {} {
   close $chan
 }
 
+# scale pixel dimensions by  the factor relative to 96-DPI display
+# (fonts and point-based dimensions are scaled by Tk automatically)
+proc uiScale {thePixels} {
+  return [expr {int($thePixels * max(1.0, [tk scaling] * 0.75))}]
+}
+# return scrollbar width
+proc uiScrollSize {} {
+  return [uiScale 17]
+}
+
+# adjust ttk::style to fit text with custom DPI settings on Linux
+proc adjustTreeRowDpi {} {
+  set aFont      [ttk::style lookup Treeview -font]
+  set aHeightBak [ttk::style lookup Treeview -rowheight]
+  if {"$aFont"      == ""} { set aFont "TkDefaultFont" }
+  if {"$aHeightBak" == ""} { set aHeightBak 20 }
+  set aRowHeight [expr {[font metrics $aFont -linespace] + 4}]
+  if {$aRowHeight <= $aHeightBak} { return }
+  ttk::style configure Treeview -rowheight $aRowHeight
+}
+adjustTreeRowDpi
+
 wm geometry . +10+10
 bind . <F1> {vcommands}
 
@@ -276,17 +298,17 @@ proc vsamples {} {
   toplevel .samples
   wm title .samples "Samples"
   wm geometry .samples +0+0
-  wm minsize .samples 800 600
+  wm minsize .samples [uiScale 800] [uiScale 600]
   frame .samples.right
   frame .samples.left
   frame .samples.right.textframe
   frame .samples.right.botframe
   ttk::treeview .samples.left.tree -selectmode browse -yscrollcommand {.samples.left.treescroll set}
   pack .samples.left.tree -fill both -expand 1 -side left
-  .samples.left.tree column #0 -minwidth 200
+  .samples.left.tree column #0 -minwidth [uiScale 200]
   .samples.left.tree heading #0 -text "Samples"
-  pack .samples.right -side right -fill both -expand 1 -padx 10 -pady 10
-  pack .samples.left -side left -padx 10 -pady 10 -fill both
+  pack .samples.right -side right -fill both -expand 1 -padx [uiScale 10] -pady [uiScale 10]
+  pack .samples.left  -side left  -fill both           -padx [uiScale 10] -pady [uiScale 10]
   pack .samples.right.textframe -side top -fill both -expand 1
   pack .samples.right.botframe -side bottom -fill both -expand 1
   text .samples.right.textframe.text -yscrollcommand {.samples.right.textframe.scroll set} -xscrollcommand {.samples.right.botframe.scrollx set} -wrap none -width 40 -height 32
@@ -307,14 +329,14 @@ proc vsamples {} {
       incr i
     }
   }
-  scrollbar .samples.right.textframe.scroll -command {.samples.right.textframe.text yview}
-  scrollbar .samples.left.treescroll -command {.samples.left.tree yview}
-  scrollbar .samples.right.botframe.scrollx -command {.samples.right.textframe.text xview} -orient horizontal
+  scrollbar .samples.right.textframe.scroll -command {.samples.right.textframe.text yview} -width [uiScrollSize]
+  scrollbar .samples.left.treescroll        -command {.samples.left.tree            yview} -width [uiScrollSize]
+  scrollbar .samples.right.botframe.scrollx -command {.samples.right.textframe.text xview} -width [uiScrollSize] -orient horizontal
   pack .samples.right.textframe.scroll -side right -fill y
   pack .samples.right.botframe.scrollx -side top -fill x
   pack .samples.left.treescroll -side right -fill y
   button .samples.right.botframe.button -text "Run sample" -state disabled
-  pack .samples.right.botframe.button -fill none -pady 10
+  pack .samples.right.botframe.button -fill none -pady [uiScale 10]
 }
 
 #Fills the textbox in "Samples" window
@@ -338,24 +360,24 @@ proc vcommands {} {
   set Entry_Cache ""
   toplevel .commands
   focus .commands
-  wm minsize .commands 800 600
+  wm minsize .commands [uiScale 800] [uiScale 600]
   wm title .commands "Commands help"
   wm geometry .commands +0+0
   frame .commands.t
   frame .commands.left
   ttk::treeview .commands.left.tree -selectmode browse -yscrollcommand {.commands.left.treescroll set}
-  .commands.left.tree column #0 -width 300
+  .commands.left.tree column #0 -width [uiScale 300]
   .commands.left.tree heading #0 -text "Help treeview"
   pack .commands.left.tree -expand 1 -fill both -side left
-  pack .commands.t -side right -fill both -expand 1 -padx 10 -pady 10
-  pack .commands.left -side left -fill both -padx 10 -pady 10
-  pack [frame .commands.t.top] -side top -fill x -padx 10 -pady 10
+  pack .commands.t    -side right -fill both -expand 1 -padx [uiScale 10] -pady [uiScale 10]
+  pack .commands.left -side left  -fill both           -padx [uiScale 10] -pady [uiScale 10]
+  pack [frame .commands.t.top] -side top -fill x       -padx [uiScale 10] -pady [uiScale 10]
   text .commands.t.text -yscrollcommand {.commands.t.scroll set} -width 40
   .commands.t.text delete 0.0 end
   pack .commands.t.text -fill both -side left -expand 1
   .commands.t.text configure -state disabled
   pack [entry .commands.t.top.e  -width 20] -side left
-  pack [button .commands.t.top.findcom -text "Find command" -command vhelpsearch] -side left -padx 10
+  pack [button .commands.t.top.findcom -text "Find command" -command vhelpsearch] -side left -padx [uiScale 10]
   pack [button .commands.t.top.textfind -text "Find in text" -command "vhelptextsearch; incr Find_Button_Click_Count"] -side left
   set i 1
   set j 100
@@ -371,8 +393,8 @@ proc vcommands {} {
     }
    incr i
   }
-  scrollbar .commands.t.scroll -command {.commands.t.text yview}
-  scrollbar .commands.left.treescroll -command {.commands.left.tree yview}
+  scrollbar .commands.t.scroll        -command {.commands.t.text yview}    -width [uiScrollSize]
+  scrollbar .commands.left.treescroll -command {.commands.left.tree yview} -width [uiScrollSize]
   pack .commands.t.scroll -side right -fill y
   pack .commands.left.treescroll -side right -fill y -expand 1
   #hotkeys
