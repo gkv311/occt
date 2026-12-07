@@ -47,6 +47,18 @@ proc fillloadmenu {} {
   close $chan
 }
 
+# adjust ttk::style to fit text with custom DPI settings on Linux
+proc adjustTreeRowDpi {} {
+  set aFont      [ttk::style lookup Treeview -font]
+  set aHeightBak [ttk::style lookup Treeview -rowheight]
+  if {"$aFont"      == ""} { set aFont "TkDefaultFont" }
+  if {"$aHeightBak" == ""} { set aHeightBak 20 }
+  set aRowHeight [expr {[font metrics $aFont -linespace] + 4}]
+  if {$aRowHeight <= $aHeightBak} { return }
+  ttk::style configure Treeview -rowheight $aRowHeight
+}
+adjustTreeRowDpi
+
 wm geometry . +10+10
 bind . <F1> {vcommands}
 
