@@ -42,18 +42,16 @@ HLRAlgo_PolyInternalData::HLRAlgo_PolyInternalData
  myIntOutL(Standard_False),
  myPlanar(Standard_False)
 {
-  Standard_Integer i;
-  myMxPISeg = 2 + (3 * nbTri + nbNod) / 2;
+  // the face triangulation might have more boundary edges than nodes,
+  // if several boundary loops meet in one node
+  myMxPISeg = 2 + Max(3 * nbTri, (3 * nbTri + nbNod) / 2);
   myTData = new HLRAlgo_HArray1OfTData(0,myMxTData);
   myPISeg = new HLRAlgo_HArray1OfPISeg(0,myMxPISeg);
   myPINod = new HLRAlgo_HArray1OfPINod(0,myMxPINod);
-  
-  HLRAlgo_Array1OfPINod& PINod = myPINod->ChangeArray1();
-  Handle(HLRAlgo_PolyInternalNode)* NN = &(PINod.ChangeValue(1));
 
-  for (i = 1; i <= myMxPINod; i++) {
-    *NN = new HLRAlgo_PolyInternalNode();
-    NN++;
+  for (Standard_Integer i = 1; i <= myMxPINod; ++i)
+  {
+    myPINod->SetValue(i, new HLRAlgo_PolyInternalNode());
   }
 }
 
@@ -673,28 +671,12 @@ void HLRAlgo_PolyInternalData::IncTData(
     if (HLRAlgo_PolyInternalData_TRACE)
       std::cout << "HLRAlgo_PolyInternalData::IncTData : " << myMxTData << std::endl;
 #endif
-    Standard_Integer i,j,k;
-    j = myMxTData;
-    k = 2 * j;
+    myTData->Resize(0, myMxTData * 2, true);
+    myMxTData = myTData->Upper();
+    if (TData2 == TData1)
+      TData2 = &myTData->ChangeArray1();
 
-    Handle(HLRAlgo_HArray1OfTData) NwTData =
-      new HLRAlgo_HArray1OfTData(0,k);
-    HLRAlgo_Array1OfTData& oTData = myTData->ChangeArray1();
-    HLRAlgo_Array1OfTData& nTData = NwTData->ChangeArray1();
-
-    for (i = 1; i <= j; i++)
-    {
-      nTData.ChangeValue(i) = oTData.Value(i);
-    }
-    myMxTData = k;
-    myTData  = NwTData;
-    if (TData1 == TData2) {
-      TData1 = &nTData;
-      TData2 = TData1;
-    }
-    else {
-      TData1 = &nTData;
-    }
+    TData1 = &myTData->ChangeArray1();
   }
   myNbTData++;
 }
@@ -712,27 +694,12 @@ void HLRAlgo_PolyInternalData::IncPISeg(
     if (HLRAlgo_PolyInternalData_TRACE)
       std::cout << "HLRAlgo_PolyInternalData::IncPISeg : " << myMxPISeg << std::endl;
 #endif
-    Standard_Integer i,j,k;
-    j = myMxPISeg;
-    k = 2 * j;
-    Handle(HLRAlgo_HArray1OfPISeg) NwPISeg =
-      new HLRAlgo_HArray1OfPISeg(0,k);
-    HLRAlgo_Array1OfPISeg& oPISeg = myPISeg->ChangeArray1();
-    HLRAlgo_Array1OfPISeg& nPISeg = NwPISeg->ChangeArray1();
+    myPISeg->Resize(0, myMxPISeg * 2, true);
+    myMxPISeg = myPISeg->Upper();
+    if (PISeg2 == PISeg1)
+      PISeg2 = &myPISeg->ChangeArray1();
 
-    for (i = 1; i <= j; i++)
-    {
-      nPISeg.ChangeValue(i) = oPISeg.Value(i);
-    }
-    myMxPISeg = k;
-    myPISeg = NwPISeg;
-    if (PISeg1 == PISeg2) {
-      PISeg1 = &nPISeg;
-      PISeg2 = PISeg1;
-    }
-    else {
-      PISeg1 = &nPISeg;
-    }
+    PISeg1 = &myPISeg->ChangeArray1();
   }
   myNbPISeg++;
 }
@@ -750,29 +717,12 @@ void HLRAlgo_PolyInternalData::IncPINod (HLRAlgo_Array1OfPINod*& PINod1,
     if (HLRAlgo_PolyInternalData_TRACE)
       std::cout << "HLRAlgo_PolyInternalData::IncPINod : " << myMxPINod << std::endl;
 #endif
-    Standard_Integer i,j,k;
-    j = myMxPINod;
-    k = 2 * j;
-    Handle(HLRAlgo_HArray1OfPINod) NwPINod = new HLRAlgo_HArray1OfPINod(0,k);
-    HLRAlgo_Array1OfPINod& oPINod = myPINod->ChangeArray1();
-    HLRAlgo_Array1OfPINod& nPINod = NwPINod->ChangeArray1();
-    Handle(HLRAlgo_PolyInternalNode)* ON = &(oPINod.ChangeValue(1));
-    Handle(HLRAlgo_PolyInternalNode)* NN = &(nPINod.ChangeValue(1));
+    myPINod->Resize(0, myMxPINod * 2, true);
+    myMxPINod = myPINod->Upper();
+    if (PINod2 == PINod1)
+      PINod2 = &myPINod->ChangeArray1();
 
-    for (i = 1; i <= j; i++) {
-      *NN = *ON;
-      ON++;
-      NN++;
-    }
-    myMxPINod = k;
-    myPINod = NwPINod;
-    if (PINod1 == PINod2) {
-      PINod1 = &nPINod;
-      PINod2 = PINod1;
-    }
-    else {
-      PINod1 = &nPINod;
-    }
+    PINod1 = &myPINod->ChangeArray1();
   }
   myNbPINod++;
 }
