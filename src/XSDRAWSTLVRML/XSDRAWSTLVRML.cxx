@@ -1191,11 +1191,10 @@ static Standard_Integer loadvrml
 static Standard_Integer createmesh
 (Draw_Interpretor& di, Standard_Integer argc, const char** argv )
 {
-  if (argc<3)
+  if (argc != 3)
   {
-    di << "Wrong number of parameters\n";
-    di << "Use: " << argv[0] << " <mesh name> <stl file>\n";
-    return 0;
+    di << "Syntax error: wrong number of arguments";
+    return 1;
   }
 
   Handle(AIS_InteractiveContext) aContext = ViewerTest::GetAISContext();
@@ -1205,17 +1204,39 @@ static Standard_Integer createmesh
     return 0;
   }
 
-  // Progress indicator
-  OSD_Path aFile( argv[2] );
-  Handle(Draw_ProgressIndicator) aProgress = new Draw_ProgressIndicator (di, 1);
-  Handle(Poly_Triangulation) aSTLMesh = RWStl::ReadFile (aFile, aProgress->Start());
+  Handle(Poly_Triangulation) aSTLMesh;
 
-  di << "Reading OK...\n";
+  const TCollection_AsciiString aCmdName(argv[0]);
+  if (aCmdName == "meshfromstl")
+  {
+    Handle(Draw_ProgressIndicator) aProgress = new Draw_ProgressIndicator (di, 1);
+    aSTLMesh = RWStl::ReadFile(argv[2], aProgress->Start());
+    if (aSTLMesh.IsNull())
+    {
+      di << "Error: unable to read STL file '" << argv[2] << "'";
+      return 1;
+    }
+  }
+  else
+  {
+    TopoDS_Shape aShape = DBRep::GetExisting(argv[2]);
+    if (aShape.IsNull() || aShape.ShapeType() != TopAbs_FACE)
+    {
+      di << "Error: '" << argv[2] << "' is not a face";
+      return 1;
+    }
+
+    TopLoc_Location aLoc;
+    aSTLMesh = BRep_Tool::Triangulation(TopoDS::Face(aShape), aLoc);
+    if (aSTLMesh.IsNull())
+    {
+      di << "Error: face '" << argv[2] << "' has no triangulation";
+      return 1;
+    }
+  }
+
   Handle( XSDRAWSTLVRML_DataSource ) aDS = new XSDRAWSTLVRML_DataSource( aSTLMesh );
-  di << "Data source is created successful\n";
   Handle( MeshVS_Mesh ) aMesh = new MeshVS_Mesh();
-  di << "MeshVS_Mesh is created successful\n";
-
   aMesh->SetDataSource( aDS );
   aMesh->AddBuilder( new MeshVS_MeshPrsBuilder( aMesh.operator->() ), Standard_True );
 
@@ -1630,6 +1651,12 @@ static Standard_Integer meshcolors( Draw_Interpretor& di,
                                     Standard_Integer argc,
                                     const char** argv )
 {
+  // use the same color formula as in `vpointcloud -randColor` command
+  const auto genColorHls = [](int theIndex, int theMax) -> Quantity_Color
+  {
+    return Quantity_Color(360.0 * double(theIndex) / double(theMax), 1.0, 0.5, Quantity_TOC_HLS);
+  };
+
   try
   {
     OCC_CATCH_SIGNALS
@@ -1692,7 +1719,7 @@ static Standard_Integer meshcolors( Draw_Interpretor& di,
             if( aMode.IsEqual("elem1") )
               for ( ; anIter.More(); anIter.Next() )
               {
-                Quantity_Color aColor( (Quantity_NameOfColor)( anIter.Key() % Quantity_NOC_WHITE ) );
+                const Quantity_Color aColor = genColorHls(anIter.Key(), anAllElements.Extent());
                 aBuilder->SetColor1( anIter.Key(), aColor );
               }
             else
@@ -1715,8 +1742,7 @@ static Standard_Integer meshcolors( Draw_Interpretor& di,
             TColStd_MapIteratorOfPackedMapOfInteger anIter( anAllNodes );
             for ( ; anIter.More(); anIter.Next() )
             {
-              Quantity_Color aColor( (Quantity_NameOfColor)(
-                anIter.Key() % Quantity_NOC_WHITE ) );
+              const Quantity_Color aColor = genColorHls(anIter.Key(), anAllNodes.Extent());
               aBuilder->SetColor( anIter.Key(), aColor );
             }
             aMesh->AddBuilder( aBuilder, Standard_True );
@@ -2527,7 +2553,16 @@ void  XSDRAWSTLVRML::InitCommands (Draw_Interpretor& theCommands)
                    "writeobj shape file",
                    __FILE__, WriteObj, g);
 
-  theCommands.Add ("meshfromstl",     "creates MeshVS_Mesh from STL file",            __FILE__, createmesh,      g );
+  theCommands.Add ("meshfromface", R"(
+meshfromface mesh face
+Creates MeshVS_Mesh from triangulated Face.
+)",  __FILE__, createmesh,  g);
+
+  theCommands.Add ("meshfromstl", R"(
+meshfromstl mesh file.stl
+Creates MeshVS_Mesh from STL file.
+)",  __FILE__, createmesh,  g);
+
   theCommands.Add ("mesh3delem",      "creates 3d element mesh to test",              __FILE__, create3d,        g );
   theCommands.Add ("meshshadcolor",   "change MeshVS_Mesh shading color",             __FILE__, meshcolor,       g );
   theCommands.Add ("meshlinkcolor",   "change MeshVS_Mesh line color",                __FILE__, linecolor,       g );
