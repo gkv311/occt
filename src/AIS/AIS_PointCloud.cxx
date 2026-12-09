@@ -274,6 +274,29 @@ void AIS_PointCloud::SetPoints (const Handle(TColgp_HArray1OfPnt)&     theCoords
 }
 
 //=======================================================================
+//function : SetWidth
+//=======================================================================
+void AIS_PointCloud::SetWidth(const Standard_Real theWidth)
+{
+  AIS_InteractiveObject::SetWidth(theWidth);
+  myDrawer->ShadingAspect()->Aspect()->SetMarkerScale((float)theWidth);
+  SynchronizeAspects();
+}
+
+//=======================================================================
+//function : UnsetWidth
+//=======================================================================
+void AIS_PointCloud::UnsetWidth()
+{
+  if (!HasWidth())
+    return;
+
+  AIS_InteractiveObject::UnsetWidth();
+  myDrawer->ShadingAspect()->Aspect()->SetMarkerScale(1.0f);
+  SynchronizeAspects();
+}
+
+//=======================================================================
 //function : SetColor
 //purpose  :
 //=======================================================================

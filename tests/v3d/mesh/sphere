@@ -1,0 +1,20 @@
+puts {
+# =============================================================================
+# meshfromface displaying MeshVS_Mesh from Poly_Triangulation (sphere)
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION XDE
+
+psphere s 100.0
+explode s F
+renamevar s_1 s
+incmesh s 1.0
+
+vinit View1
+vviewproj -frame -Y+X
+meshfromface m s
+meshcolors   m elem1 0
+vfit
+
+vdump $imagedir/${casename}.png -width 600 -height 600
