@@ -91,6 +91,12 @@ public:
 
 public:
 
+  //! Set point scale factor.
+  Standard_EXPORT virtual void SetWidth(const Standard_Real theWidth)  Standard_OVERRIDE;
+
+  //! Reset point scale factor to default value.
+  Standard_EXPORT virtual void UnsetWidth() Standard_OVERRIDE;
+
   //! Setup custom color. Affects presentation only when no per-point color attribute has been assigned.
   Standard_EXPORT virtual void SetColor (const Quantity_Color& theColor) Standard_OVERRIDE;
 

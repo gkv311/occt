@@ -1,0 +1,21 @@
+puts {
+# =============================================================================
+# meshfromface displaying MeshVS_Mesh from Poly_Triangulation (wing)
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION XDE
+
+readbrep [locate_data_file Propeller.rle] s
+explode s F
+renamevar s_25 s
+incmesh s 0.1
+
+vclose *
+vinit View1 -width 1000 -height 200
+vviewproj -frame -Y+X
+meshfromface m s
+meshcolors   m elem1 0
+vfit
+
+vdump $imagedir/${casename}.png
