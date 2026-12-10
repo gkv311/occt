@@ -25,6 +25,7 @@
 #include <Aspect_DisplayConnection.hxx>
 #include <Draw_Appli.hxx>
 #include <Draw_Interpretor.hxx>
+#include <Draw_LineEditor.hxx>
 #include <Image_AlienPixMap.hxx>
 #include <Message.hxx>
 #include <NCollection_List.hxx>
@@ -201,6 +202,7 @@ static void Prompt (Tcl_Interp* theInterp, int thePartial)
   if (promptCmd == NULL)
   {
 defaultPrompt:
+    Draw_LineEditor::Instance().SetPrompt(thePartial != 0 ? "> " : "% ");
     if (!thePartial && outChannel)
     {
       Tcl_Write(outChannel, "% ", 2);
@@ -226,6 +228,9 @@ defaultPrompt:
                         "\n    (script that generates prompt)");
       goto defaultPrompt;
     }
+    const char* aPromptText = Tcl_GetVar(theInterp, "Draw_TermPrompt", TCL_GLOBAL_ONLY);
+    Draw_LineEditor::Instance().SetPrompt(aPromptText != nullptr && aPromptText[0] != '\0'
+                                        ? aPromptText : (thePartial != 0 ? "> " : "% "));
   }
   if (outChannel)
   {
@@ -1383,6 +1388,12 @@ void Run_Appli(Standard_Boolean (*interprete) (const char*))
 
   Draw_Interpretor& aCommands = Draw::GetInterpretor();
 
+  if (tty && anInChannel != nullptr)
+  {
+    // switch terminal into the editing mode supporting keyboard arrows
+    // and the persistent command history (POSIX)
+    Draw_LineEditor::Instance().Enable(anInChannel);
+  }
   if (tty) { Prompt (aCommands.Interp(), 0); }
   Prompt (aCommands.Interp(), 0);
 
@@ -1545,26 +1556,52 @@ static void StdinProc (ClientData clientData, int theMask)
 //  int code, count;
   Tcl_Channel chan = (Tcl_Channel) clientData;
 
-  // MSV Nov 2, 2001: patch for TCL 8.3: initialize line to avoid exception
-  //                  when first user input is an empty string
-  Tcl_DStringFree (&Draw_TclLine);
-  Tcl_Size count = Tcl_Gets(chan, &Draw_TclLine);
-
-  // MKV 26.05.05
-#if ((TCL_MAJOR_VERSION > 8) || ((TCL_MAJOR_VERSION == 8) && (TCL_MINOR_VERSION >= 4)))
-  Tcl_DString aLineTmp;
-  Tcl_DStringInit (&aLineTmp);
-  Tcl_UniChar* aUniCharString = Tcl_UtfToUniCharDString (Tcl_DStringValue (&Draw_TclLine), -1, &aLineTmp);
-  Tcl_Size l = Tcl_UniCharLen (aUniCharString);
-  TCollection_AsciiString anAsciiString;
-  for (Tcl_Size i = 0; i < l; ++i)
+  Tcl_Size count = 0;
+  Draw_LineEditor& aCmdLineEditor = Draw_LineEditor::Instance();
+  if (tty && aCmdLineEditor.IsActive())
   {
-    Standard_Character aCharacter = aUniCharString[i];
-    anAsciiString.AssignCat (aCharacter);
+    // Terminal is switched into the editing mode - consume the currently
+    // pending keystrokes via the line editor; the interpreter thread keeps
+    // processing other events until the complete line is submitted.
+    TCollection_AsciiString aLine;
+    const Draw_LineEditor::LineStatus aStatus = aCmdLineEditor.Read(aLine, chan, gotPartial != 0);
+    if (aStatus == Draw_LineEditor::LineStatus_None)
+      return;
+
+    Tcl_DStringFree(&Draw_TclLine);
+    if (aStatus == Draw_LineEditor::LineStatus_Eof)
+    {
+      count = -1;
+    }
+    else
+    {
+      Tcl_DStringAppend(&Draw_TclLine, aLine.ToCString(), -1);
+      count = aLine.Length();
+    }
   }
-  Tcl_DStringInit (&Draw_TclLine);
-  Tcl_DStringAppend (&Draw_TclLine, anAsciiString.ToCString(), -1);
+  else
+  {
+    // MSV Nov 2, 2001: patch for TCL 8.3: initialize line to avoid exception
+    //                  when first user input is an empty string
+    Tcl_DStringFree (&Draw_TclLine);
+    count = Tcl_Gets(chan, &Draw_TclLine);
+
+    // MKV 26.05.05
+#if ((TCL_MAJOR_VERSION > 8) || ((TCL_MAJOR_VERSION == 8) && (TCL_MINOR_VERSION >= 4)))
+    Tcl_DString aLineTmp;
+    Tcl_DStringInit (&aLineTmp);
+    Tcl_UniChar* aUniCharString = Tcl_UtfToUniCharDString (Tcl_DStringValue (&Draw_TclLine), -1, &aLineTmp);
+    Tcl_Size l = Tcl_UniCharLen (aUniCharString);
+    TCollection_AsciiString anAsciiString;
+    for (Tcl_Size i = 0; i < l; ++i)
+    {
+      Standard_Character aCharacter = aUniCharString[i];
+      anAsciiString.AssignCat (aCharacter);
+    }
+    Tcl_DStringInit (&Draw_TclLine);
+    Tcl_DStringAppend (&Draw_TclLine, anAsciiString.ToCString(), -1);
 #endif
+  }
   if (count < 0)
   {
     if (!gotPartial)
@@ -1885,6 +1922,12 @@ static DWORD WINAPI readStdinThreadFunc (const LPVOID theThreadParameter)
 
   OSD_Thread::SetCurrentName("occt:draw:stdin");
 
+  // switch console into the editing mode supporting keyboard arrows
+  // and the persistent command history (requires Windows 10+ console;
+  // the console host line editing is used as fallback on the older systems)
+  Draw_LineEditor& aCmdLineEditor = Draw_LineEditor::Instance();
+  aCmdLineEditor.Enable(nullptr);
+
   // Console locale could be set to the system codepage .OCP (UTF-8 is not properly supported on Windows).
   // However, to use it, we have to care using std::wcerr/fwprintf/WriteConsoleW for non-ascii strings everywhere (including Tcl itself),
   // or otherwise we can have incomplete output issues
@@ -1902,6 +1945,40 @@ static DWORD WINAPI readStdinThreadFunc (const LPVOID theThreadParameter)
     while (console_semaphore != WAIT_CONSOLE_COMMAND)
     {
       Sleep (100);
+    }
+
+    if (aCmdLineEditor.IsActive())
+    {
+      TCollection_AsciiString aLine;
+      const Draw_LineEditor::LineStatus aStatus = aCmdLineEditor.Read(aLine, nullptr, false);
+      if (aStatus == Draw_LineEditor::LineStatus_Eof)
+      {
+        // Ctrl-D on the empty line terminates the session (console input has no EOF);
+        // the console is restored before exiting as the CRT exit handlers might be skipped
+        aCmdLineEditor.Disable();
+        exit(0);
+      }
+      if (aStatus == Draw_LineEditor::LineStatus_Line)
+      {
+        /// TODO NCollection_String
+        int aLenUtf8 = aLine.Length();
+        int aNbWide = aLenUtf8 > 0 ? MultiByteToWideChar(CP_UTF8, 0, aLine.ToCString(), aLenUtf8, nullptr, 0) : 0;
+        while (aNbWide > DRAW_COMMAND_SIZE)
+        {
+          // truncate the overlong command at the character boundary
+          aLenUtf8 = aLenUtf8 * DRAW_COMMAND_SIZE / aNbWide;
+          while (aLenUtf8 > 0 && (aLine.ToCString()[aLenUtf8] & 0xC0) == 0x80)
+            --aLenUtf8;
+
+          aNbWide = aLenUtf8 > 0 ? MultiByteToWideChar(CP_UTF8, 0, aLine.ToCString(), aLenUtf8, nullptr, 0) : 0;
+        }
+        if (aNbWide > 0)
+          MultiByteToWideChar(CP_UTF8, 0, aLine.ToCString(), aLenUtf8, console_command, aNbWide);
+
+        console_command[aNbWide] = L'\0';
+        console_semaphore = HAS_CONSOLE_COMMAND;
+      }
+      continue;
     }
 
     const HANDLE anStdIn = ::GetStdHandle (STD_INPUT_HANDLE);
