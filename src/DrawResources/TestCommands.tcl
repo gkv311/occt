@@ -28,7 +28,8 @@ set _test_case_regexp {^CASE\s+([\w.-]+)\s+([\w.-]+)\s+([\w.-]+)\s*:\s*([\w]+)(.
 # Basic command to run indicated test case in DRAW
 help test {
   Run specified test case
-  Use: test group grid casename [options...]
+  Use: test  group grid casename  [options...]
+   or: test 'group/grid/casename' [options...]
   Allowed options are:
   -echo: all commands and results are echoed immediately,
          but log is not saved and summary is not produced
@@ -44,13 +45,29 @@ help test {
   -errors: show all lines from the log report that are recognized as errors
          This key will be ignored if the "-echo" key is already set.
 }
-proc test {group grid casename {args {}}} {
+proc test {args} {
     # set default values of arguments
     set echo 0
     set errors 0
     set logfile ""
     set overwrite 0
     set signal 0
+
+    set aNbArgs [llength $args]
+    if { $aNbArgs > 0 && [string first / [lindex $args 0]] >= 0 } {
+        if { ! [regexp {^([^/]+)/([^/]+)/([^/]+)$} [lindex $args 0] res group grid casename] } {
+            error "Syntax error: wrong test name '[lindex $args 0]'; should be 'group/grid/casename'"
+        }
+        set args [lrange $args 1 end]
+    } else {
+        if { $aNbArgs < 3 } {
+            error "Syntax error: wrong number of arguments"
+        }
+        set group    [lindex $args 0]
+        set grid     [lindex $args 1]
+        set casename [lindex $args 2]
+        set args [lrange $args 3 end]
+    }
 
     # get test case paths (will raise error if input is invalid)
     _get_test $group $grid $casename dir gridname casefile
@@ -115,7 +132,7 @@ proc test {group grid casename {args {}}} {
                 if {[regexp {vdump ([^\s\n]+)} $html_log dump snapshot]} {
                     catch {file copy -force $snapshot [file rootname $logfile][file extension $snapshot]}
                 }
-                _log_html $logfile $html_log "Test $group $grid $casename"
+                _log_html $logfile $html_log "test $group $grid $casename"
             } else {
                 _log_save $logfile "[dlog get]\n$summary" "Test $group $grid $casename"
             }
@@ -1825,7 +1842,7 @@ proc _log_test_case {output logdir dir group grid casename logvar} {
 
     # save log to file
     if { $logdir != "" } {
-        _log_html $logdir/$group/$grid/$casename.html $html_log "Test $group $grid $casename"
+        _log_html $logdir/$group/$grid/$casename.html $html_log "test $group $grid $casename"
         _log_save $logdir/$group/$grid/$casename.log "$output\n$summary" "Test $group $grid $casename"
     }
 
