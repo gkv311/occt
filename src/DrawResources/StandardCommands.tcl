@@ -20,12 +20,14 @@
 #################################################
 
 set Draw_CmdIndex 0
+# Draw_TermPrompt echoes the prompt for the terminal line editor (Draw_LineEditor)
 set tcl_prompt1 {
     incr Draw_CmdIndex
-    puts -nonewline "Draw\[$Draw_CmdIndex\]> "
+    set Draw_TermPrompt "Draw\[$Draw_CmdIndex\]> "
+    puts -nonewline $Draw_TermPrompt
 }
 
-set tcl_prompt2 {puts -nonewline "> "}
+set tcl_prompt2 {set Draw_TermPrompt "> "; puts -nonewline $Draw_TermPrompt}
 
 #################################################
 # the help command in TCL

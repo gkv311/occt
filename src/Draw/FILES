@@ -32,6 +32,8 @@ Draw_Grid.hxx
 Draw_Grid.lxx
 Draw_Interpretor.cxx
 Draw_Interpretor.hxx
+Draw_LineEditor.cxx
+Draw_LineEditor.hxx
 Draw_Main.cxx
 Draw_Main.hxx
 Draw_MapOfAsciiString.hxx
