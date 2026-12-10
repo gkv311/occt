@@ -19,6 +19,7 @@
 #include <Draw_Appli.hxx>
 #include <Draw_Chronometer.hxx>
 #include <Draw_Drawable3D.hxx>
+#include <Draw_LineEditor.hxx>
 #include <Draw_ProgressIndicator.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -1395,6 +1396,9 @@ static int dsetsignal (Draw_Interpretor& theDI, Standard_Integer theArgNb, const
 
   OSD::SetSignal(aMode, aSetFPE);
   OSD::SetSignalStackTraceLength (aStackLen);
+
+  // handle Ctrl+C/Ctrl+Break signals for the line editor
+  Draw_LineEditor::Instance().InstallSignalRestore();
 
   // report actual status in the end
   const char* aModeStr = 0;

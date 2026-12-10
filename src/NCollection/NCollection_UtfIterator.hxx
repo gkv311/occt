@@ -29,6 +29,12 @@
 template<typename Type>
 class NCollection_UtfIterator
 {
+public:
+  //! Return the number of code units in UTF-8 sequece defined by the given leading byte
+  static int Utf8BytesByLead(Standard_Utf8UChar theLeadByte)
+  {
+    return int(UTF8_BYTES_MINUS_ONE[theLeadByte]) + 1;
+  }
 
 public:
 

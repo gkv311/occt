@@ -19,6 +19,7 @@
 #include <Draw_Appli.hxx>
 #include <Draw_Failure.hxx>
 #include <Draw_Interpretor.hxx>
+#include <Draw_LineEditor.hxx>
 #include <Draw_ProgressIndicator.hxx>
 #include <Draw_Window.hxx>
 #include <Message.hxx>
@@ -609,11 +610,16 @@ Standard_Boolean Draw_Interprete(const char* com)
 #ifdef _WIN32
   // string is already converted into UTF-8
   Tcl_DStringAppend(&command, com, -1);
-#elif ((TCL_MAJOR_VERSION > 8) || ((TCL_MAJOR_VERSION == 8) && (TCL_MINOR_VERSION >= 1)))
-  // OCC63: Since Tcl 8.1 it uses UTF-8 encoding for internal representation of strings
-  Tcl_ExternalToUtfDString ( NULL, com, -1, &command );
 #else
-  Tcl_DStringAppend(&command,com,-1);
+  if (Draw_LineEditor::Instance().IsActive())
+  {
+    // already conveted to UTF-8
+    Tcl_DStringAppend(&command, com, -1);
+  }
+  else
+  {
+    Tcl_ExternalToUtfDString(nullptr, com, -1, &command);
+  }
 #endif
 
   if (!theCommands.Complete(Tcl_DStringValue(&command)))
