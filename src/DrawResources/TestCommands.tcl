@@ -1088,14 +1088,23 @@ proc testdiff {dir1 dir2 args} {
     }
 
     set nbtests_done 0
+    set file_csv ""
     if { $image == false && $cpu == false && $memory == false } {
         set csvfile "[file rootname $logfile]diff-[file tail $dir2].csv"
     } else {
         set csvfile ""
     }
 
+    # make sure to load diffimage command (load before recursion)
+    uplevel pload VISUALIZATION
+
     # run diff procedure (recursive)
     _test_diff $dir1 $dir2 $basename $image $cpu $memory $status $verbose log log_image log_cpu log_memory
+
+    # close CSV file shared by all processed cases
+    if { "$file_csv" != "" } {
+        close $file_csv
+    }
     
     # save result to log file
     if {$image == false && $cpu == false && $memory == false} {
@@ -1818,11 +1827,13 @@ proc _check_log {dir group gridname casename errors log {_summary {}} {_html_log
     if { "$csvfile" != "" } {
         if { $nbtests_done == 1 } {
             set file_csv [open "$csvfile" w]
-            puts $file_csv "Group; Grid; Case; Status; Elapsed, sec; Total CPU Time, sec; System CPU Time, sec; Memory Delta, MiB; Memory Peak, MiB; Group/Grid; Group/Grid/Case"
+            puts $file_csv "Group; Grid; Case; Status; Elapsed, sec; Total CPU Time, sec; System CPU Time, sec; Memory Delta, MiB; Memory Peak, MiB; Group/Grid; Group/Grid/Case; NbCounters"
         } else {
             set file_csv [open "$csvfile" a]
         }
-        puts $file_csv "$group; $gridname; $casename; $status; $elapsed_time; $cpu_time; $sys_time; $mem_delta; $mem_peak; $group/$gridname; $group/$gridname/$casename"
+
+        set nb_counters [regexp -all {COUNTER (.+): ([-0-9.+eE]+)} $log]
+        puts $file_csv "$group; $gridname; $casename; $status; $elapsed_time; $cpu_time; $sys_time; $mem_delta; $mem_peak; $group/$gridname; $group/$gridname/$casename; $nb_counters"
         close $file_csv
     }
 
@@ -2376,19 +2387,69 @@ proc _list_diff {list1 list2 _in1 _in2 _common} {
     set in1 {}
     set in2 {}
     set common {}
+    # use dictionary for faster lookups
+    set dict1 {}
+    set dict2 {}
     foreach item $list1 {
-        if { [lsearch -exact $list2 $item] >= 0 } {
+      dict set dict1 $item {}
+    }
+    foreach item $list2 {
+      dict set dict2 $item {}
+    }
+    foreach item $list1 {
+        if { [dict exists $dict2 $item] } {
             lappend common $item
         } else {
             lappend in1 $item
         }
     }
     foreach item $list2 {
-        if { [lsearch -exact $common $item] < 0 } {
+        if { ! [dict exists $dict1 $item] } {
             lappend in2 $item
         }
     }
     return
+}
+
+# Group image files of one directory by the name of the test case they belong to,
+# so that image lists of all cases are collected by dictionary lookups instead of directory scans for every case.
+# Returns a dictionary with keys "${case} kind", where kind encodes the matched pattern:
+#  0=case.png | 1=case.gif | 2=case-*.png | 3=case-*.gif | 4=case_*.png | 5=case_*.gif
+# One file can be added under several keys, as it can match patterns of several cases
+# (e.g. "case-sub.png" matches both "case-sub.png" for case "case-sub" and "case-*.png" for case "case").
+proc _map_case_images {files} {
+    set imgmap {}
+    foreach imgfile $files {
+        set ext [file extension $imgfile]
+        if { "$ext" != ".png" && "$ext" != ".gif" } { continue }
+        set base [file rootname $imgfile]
+        set kind [expr { "$ext" == ".png" ? 0 : 1 }]
+        dict lappend imgmap [list $base $kind] $imgfile
+        # the file also matches patterns "prefix-*" / "prefix_*" of the case "prefix",
+        # for each position of serparator "-" or "_" in the base name
+        set length [string length $base]
+        for { set i 0 } { $i < $length } { incr i } {
+            set char [string index $base $i]
+            if { "$char" != "-" && "$char" != "_" } { continue }
+            set prefix [string range $base 0 [expr {$i - 1}]]
+            dict lappend imgmap [list $prefix [expr {$kind + ($char == "-" ? 2 : 4)}]] $imgfile
+        }
+    }
+    return $imgmap
+}
+
+# Collect test case image files from the map created by _map_case_images.
+# The result matches the glob patterns
+# "${casename}.{png,gif} ${casename}-*.{png,gif} ${casename}_*.{png,gif}".
+proc _case_images {imgmap casename} {
+    set imglist {}
+    foreach kind {0 1 2 3 4 5} {
+        set key [list $casename $kind]
+        if { [dict exists $imgmap $key] } {
+            set imglist [concat $imglist [dict get $imgmap $key]]
+        }
+    }
+    return $imglist
 }
 
 # procedure to load a file to Tcl string
@@ -2492,9 +2553,7 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
     upvar $_logmemory log_memory
     upvar nbtests_done nbtests_done
     upvar csvfile csvfile
-
-    # make sure to load diffimage command
-    uplevel pload VISUALIZATION
+    upvar file_csv file_csv
 
     # prepare variable (array) for collecting statistics
     if { "$_statvar" != "" } {
@@ -2530,13 +2589,21 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
             _test_diff $dir1 $dir2 [file join $basename $subdir] $image $cpu $memory $status $verbose log log_image log_cpu log_memory stat
         }
     } else {
+        # reuse one glob for multiple queries to reduce amount of file operations
+        set files1 [glob -directory $path1 -types f -tails -nocomplain *]
+        set files2 [glob -directory $path2 -types f -tails -nocomplain *]
         # check log files (only if directory has no subdirs)
-        set list1 [glob -directory $path1 -types f -tails -nocomplain *.log]
-        set list2 [glob -directory $path2 -types f -tails -nocomplain *.log]
+        set list1 [lsearch -all -glob -inline $files1 "*.log"]
+        set list2 [lsearch -all -glob -inline $files2 "*.log"]
         _list_diff $list1 $list2 in1 in2 common
         if { "$verbose" > 1 } {
             if { [llength $in1] > 0 } { _log_and_puts log "Only in $path1: $in1" }
             if { [llength $in2] > 0 } { _log_and_puts log "Only in $path2: $in2" }
+        }
+
+        if { $image != false || ($image == false && $cpu == false && $memory == false) } {
+            set imgMap1 [_map_case_images $files1]
+            set imgMap2 [_map_case_images $files2]
         }
         set gcpu1 0
         set gcpu2 0
@@ -2548,41 +2615,49 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
             set log2 [_read_file [file join $dir2 $basename $logfile]]
             set casename [file rootname $logfile]
 
+            set status1        "N/A"
+            set status2        "N/A"
+            set elapsed_time1  "N/A"
+            set elapsed_time2  "N/A"
+            set elapsed_diff   "N/A"
+            set cpu_time1      "N/A"
+            set cpu_time2      "N/A"
+            set cpu_time_diff  "N/A"
+            set sys_time1      "N/A"
+            set sys_time2      "N/A"
+            set sys_time_diff  "N/A"
+            set mem_peak1      "N/A"
+            set mem_peak2      "N/A"
+            set mem_peak_diff  "N/A"
+            set mem_delta1     "N/A"
+            set mem_delta2     "N/A"
+            set mem_delta_diff "N/A"
+
+            if { "$csvfile" != "" || ($image == false && $cpu == false && $memory == false) } {
+                regexp {CASE [^:]*:\s*([\w]+)} $log1 tmp status1
+                regexp {CASE [^:]*:\s*([\w]+)} $log2 tmp status2
+            }
+            if { "$csvfile" != "" || $cpu != false || ($image == false && $cpu == false && $memory == false) } {
+                regexp {TOTAL CPU TIME:\s*([\d.]+)} $log1 tmp cpu_time1
+                regexp {TOTAL CPU TIME:\s*([\d.]+)} $log2 tmp cpu_time2
+            }
+            if { "$csvfile" != "" || $memory != false || ($image == false && $cpu == false && $memory == false) } {
+                regexp {MEMORY DELTA:\s*([\d.]+)} $log1 tmp mem_delta1
+                regexp {MEMORY DELTA:\s*([\d.]+)} $log2 tmp mem_delta2
+            }
+
             if { "$csvfile" != "" } {
                 set tail1 [file tail $dir1]
                 set tail2 [file tail $dir2]
                 set group    [lindex [split $basename /] 0]
                 set gridname [lindex [split $basename /] 1]
 
-                set status1        "N/A"
-                set status2        "N/A"
-                set elapsed_time1  "N/A"
-                set elapsed_time2  "N/A"
-                set elapsed_diff   "N/A"
-                set cpu_time1      "N/A"
-                set cpu_time2      "N/A"
-                set cpu_time_diff  "N/A"
-                set sys_time1      "N/A"
-                set sys_time2      "N/A"
-                set sys_time_diff  "N/A"
-                set mem_peak1      "N/A"
-                set mem_peak2      "N/A"
-                set mem_peak_diff  "N/A"
-                set mem_delta1     "N/A"
-                set mem_delta2     "N/A"
-                set mem_delta_diff "N/A"
-                regexp {CASE [^:]*:\s*([\w]+)} $log1 tmp status1
-                regexp {CASE [^:]*:\s*([\w]+)} $log2 tmp status2
                 regexp {ELAPSED TIME:\s*([\d.]+)} $log1 tmp elapsed_time1
                 regexp {ELAPSED TIME:\s*([\d.]+)} $log2 tmp elapsed_time2
-                regexp {TOTAL CPU TIME:\s*([\d.]+)} $log1 tmp cpu_time1
-                regexp {TOTAL CPU TIME:\s*([\d.]+)} $log2 tmp cpu_time2
                 regexp {SYSTEM CPU TIME:\s*([\d.]+)} $log1 tmp sys_time1
                 regexp {SYSTEM CPU TIME:\s*([\d.]+)} $log2 tmp sys_time2
                 regexp {MEMORY PEAK:\s*([\d.]+)} $log1 tmp mem_peak1
                 regexp {MEMORY PEAK:\s*([\d.]+)} $log2 tmp mem_peak2
-                regexp {MEMORY DELTA:\s*([\d.]+)} $log1 tmp mem_delta1
-                regexp {MEMORY DELTA:\s*([\d.]+)} $log2 tmp mem_delta2
 
                 incr nbtests_done
                 if { $nbtests_done == 1 } {
@@ -2597,7 +2672,8 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
                                     Memory Peak, MiB (B); Memory Peak, MiB (A); Memory Peak, diff%; \
                                     Group/Grid; Group/Grid/Case"
                 } else {
-                    set file_csv [open "$csvfile" a]
+                    # keep CSV file open for all cases instead of incremental open+amend+close
+                    #set file_csv [open "$csvfile" a]
                 }
 
                 puts $file_csv "$group; $gridname; $casename; \
@@ -2609,16 +2685,13 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
                                 [_diff_csv_float $mem_delta2]; [_diff_csv_float $mem_delta1]; [_diff_compute_ratio $mem_delta1 $mem_delta2]; \
                                 [_diff_csv_float $mem_peak2]; [_diff_csv_float $mem_peak1]; [_diff_compute_ratio $mem_peak1 $mem_peak2]; \
                                 $group/$gridname; $group/$gridname/$casename"
-                close $file_csv
+                # keep CSV file open for all cases instead of incremental open+amend+close
+                #close $file_csv
             }
 
             # check execution statuses
             if {$image == false && $cpu == false && $memory == false} {
-                set status1 UNDEFINED
-                set status2 UNDEFINED
-                if { ! [regexp {CASE [^:]*:\s*([\w]+)} $log1 res1 status1] ||
-                    ! [regexp {CASE [^:]*:\s*([\w]+)} $log2 res2 status2] ||
-                    "$status1" != "$status2" } {
+                if { "$status1" == "N/A" || "$status2" == "N/A" || "$status1" != "$status2" } {
                     _log_and_puts log "STATUS [split $basename /] $casename: $status1 / $status2"
                     # if test statuses are different, further comparison makes 
                     # no sense unless explicitly requested
@@ -2642,10 +2715,9 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
 
             # check CPU times
             if {$cpu != false || ($image == false && $cpu == false && $memory == false)} {
-                set cpu1 UNDEFINED
-                set cpu2 UNDEFINED
-                if { [regexp {TOTAL CPU TIME:\s*([\d.]+)} $log1 res1 cpu1] &&
-                     [regexp {TOTAL CPU TIME:\s*([\d.]+)} $log2 res1 cpu2] } {
+                if { "$cpu_time1" != "N/A" && "$cpu_time2" != "N/A" } {
+                    set cpu1 $cpu_time1
+                    set cpu2 $cpu_time2
                     set stat(cpu1) [expr $stat(cpu1) + $cpu1]
                     set stat(cpu2) [expr $stat(cpu2) + $cpu2]
                     set gcpu1 [expr $gcpu1 + $cpu1]
@@ -2664,10 +2736,9 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
 
             # check memory delta
             if {$memory != false || ($image == false && $cpu == false && $memory == false)} {
-                set mem1 UNDEFINED
-                set mem2 UNDEFINED
-                if { [regexp {MEMORY DELTA:\s*([\d.]+)} $log1 res1 mem1] &&
-                     [regexp {MEMORY DELTA:\s*([\d.]+)} $log2 res1 mem2] } {
+                if { "$mem_delta1" != "N/A" && "$mem_delta2" != "N/A" } {
+                    set mem1 $mem_delta1
+                    set mem2 $mem_delta2
                     set stat(mem1) [expr $stat(mem1) + $mem1]
                     set stat(mem2) [expr $stat(mem2) + $mem2]
                     set gmem1 [expr $gmem1 + $mem1]
@@ -2688,8 +2759,8 @@ proc _test_diff {dir1 dir2 basename image cpu memory status verbose _logvar _log
             if {$image != false || ($image == false && $cpu == false && $memory == false)} {
                 set aCaseDiffColorTol 0
                 if { [regexp {IMAGE_COLOR_TOLERANCE:\s*([\d.]+)} $log1 res1 imgtol1] } { set aCaseDiffColorTol $imgtol1 }
-                set imglist1 [glob -directory $path1 -types f -tails -nocomplain ${casename}.{png,gif} ${casename}-*.{png,gif} ${casename}_*.{png,gif}]
-                set imglist2 [glob -directory $path2 -types f -tails -nocomplain ${casename}.{png,gif} ${casename}-*.{png,gif} ${casename}_*.{png,gif}]
+                set imglist1 [_case_images $imgMap1 $casename]
+                set imglist2 [_case_images $imgMap2 $casename]
                 _list_diff $imglist1 $imglist2 imgin1 imgin2 imgcommon
                 if { "$verbose" > 1 } {
                     # Differences in image lists might reflect changes in test case or in list of tests (new/removed test cases),

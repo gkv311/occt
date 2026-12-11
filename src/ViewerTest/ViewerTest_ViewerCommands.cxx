@@ -6330,6 +6330,27 @@ private:
   Standard_Real myHeight;
 };
 
+//! Preload file into memory.
+static Handle(NCollection_Buffer) readWholeFile(const TCollection_AsciiString& thePath)
+{
+  const Handle(OSD_FileSystem)& aFileSys = OSD_FileSystem::DefaultFileSystem();
+  std::shared_ptr<std::istream> aFile = aFileSys->OpenIStream(thePath, std::ios::in | std::ios::binary);
+  if (aFile.get() == nullptr)
+    return Handle(NCollection_Buffer)();
+
+  aFile->seekg(0, std::ios::end);
+  const std::streamoff aLen = aFile->tellg();
+  aFile->seekg(0, std::ios::beg);
+  if (aLen <= 0)
+    return Handle(NCollection_Buffer)();
+
+  Handle(NCollection_Buffer) aBuff = new NCollection_Buffer(NCollection_BaseAllocator::CommonBaseAllocator(), size_t(aLen));
+  if (aBuff->Data() == nullptr || !aFile->read((char*)aBuff->ChangeData(), aBuff->Size()))
+    return Handle(NCollection_Buffer)();
+
+  return aBuff;
+}
+
 //==============================================================================
 //function : VDiffImage
 //purpose  : The draw-command compares two images.
@@ -6454,18 +6475,44 @@ static int VDiffImage (Draw_Interpretor& theDI, Standard_Integer theArgNb, const
     }
   }
 
-  Handle(Image_AlienPixMap) anImgRef = new Image_AlienPixMap();
-  Handle(Image_AlienPixMap) anImgNew = new Image_AlienPixMap();
-  if (!anImgRef->Load (anImgPathRef))
+  const TCollection_AsciiString* anImgPaths[2] = { &anImgPathRef, &anImgPathNew };
+  Handle(NCollection_Buffer) anImgData[2];
+  for (int anImgIter : {0, 1})
   {
-    Message::SendFail() << "Error: image file '" << anImgPathRef << "' cannot be read";
-    return 1;
+    anImgData[anImgIter] = readWholeFile(*anImgPaths[anImgIter]);
+    if (anImgData[anImgIter].IsNull())
+    {
+      Message::SendFail() << "Error: image file '" << *anImgPaths[anImgIter] << "' cannot be read";
+      return 1;
+    }
   }
-  if (!anImgNew->Load (anImgPathNew))
+
+  // skip image decoding if compressed bytes are exactly the same
+  if (anImgData[0]->Size() == anImgData[1]->Size()
+   && memcmp(anImgData[0]->Data(), anImgData[1]->Data(), anImgData[0]->Size()) == 0)
   {
-    Message::SendFail() << "Error: image file '" << anImgPathNew << "' cannot be read";
-    return 1;
+    theDI << "0\n";
+    return 0;
   }
+
+  // decode in parallel threads
+  Handle(Image_AlienPixMap) anImgPixmaps[2];
+  OSD_Parallel::For(0, 2, [&anImgPixmaps, &anImgData, &anImgPaths](int theIndex) -> void
+  {
+    Handle(Image_AlienPixMap) anImg = new Image_AlienPixMap();
+    if (anImg->Load(anImgData[theIndex]->Data(), anImgData[theIndex]->Size(), *anImgPaths[theIndex]))
+      anImgPixmaps[theIndex] = anImg;
+  });
+  for (int anImgIter : {0, 1})
+  {
+    if (anImgPixmaps[anImgIter].IsNull())
+    {
+      Message::SendFail() << "Error: image file '" << *anImgPaths[anImgIter] << "' cannot be decoded";
+      return 1;
+    }
+  }
+  const Handle(Image_AlienPixMap)& anImgRef = anImgPixmaps[0];
+  const Handle(Image_AlienPixMap)& anImgNew = anImgPixmaps[1];
 
   // compare the images
   Image_Diff aComparer;
@@ -15148,13 +15195,16 @@ Read pixel value for active view.
  -dip   specify position in device-independent pixels (default).
 )" /* [vreadpixel] */);
 
-  addCmd ("diffimage", VDiffImage, /* [diffimage] */ R"(
-diffimage imageFile1 imageFile2 [diffImageFile]
+  addCmd ("imagediff", VDiffImage, /* [imagediff] */ R"(
+imagediff imageFile1 imageFile2 [diffImageFile]
           [-toleranceOfColor {0..1}=0] [-blackWhite {on|off}=off] [-borderFilter {on|off}=off]
           [-display viewName prsName1 prsName2 prsNameDiff] [-exitOnClose] [-closeOnEscape]
 Compare two images by content and generate difference image.
 When -exitOnClose is specified, closing the view will exit application.
 When -closeOnEscape is specified, view will be closed on pressing Escape.
+)" /* [imagediff] */);
+  addCmd ("diffimage", VDiffImage, /* [diffimage] */ R"(
+Alias for imagediff.
 )" /* [diffimage] */);
 
   addCmd("testimage", VTestImage, /* [testimage] */ R"(
