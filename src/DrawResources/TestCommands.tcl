@@ -161,6 +161,8 @@ help testgrid {
                  regardless of -parallel option; syntax example:
                  > testgrid grp grd1,grd2 -sequential {*}[join {"grp grd1" "grp grd2 A5"} ","]
   -refresh N: save summary logs every N seconds (default 600, minimal 1, 0 to disable)
+  -top N: show in summary N tests with the most execution time
+          and N test using most memory (5 by default)
   -outdir dirname: set log directory (should be empty or non-existing)
   -overwrite: force writing logs in existing non-empty directory
   -xml filename: write XML report for Jenkins (in JUnit-like format)
@@ -194,6 +196,7 @@ proc testgrid {args} {
     set csvfile "summary.csv"
     set signal 0
     set verbose 1
+    set nbtop 5
     set exc_group 0
     set exc_grid 0
     set exc_case 0
@@ -266,6 +269,17 @@ proc testgrid {args} {
             }
             if { $xmlfile == "" } {
                 set xmlfile TESTS-summary.xml
+            }
+            continue
+        }
+
+        # number of top tests
+        if { $arg == "-top" } {
+            incr narg
+            if { $narg < [llength $args] && ! [regexp {^-} [lindex $args $narg]] } {
+                set nbtop [lindex $args $narg]
+            } else {
+                error "Option -top requires argument"
             }
             continue
         }
@@ -687,6 +701,8 @@ proc testgrid {args} {
 
     set nbtests_done 0
     set nbtests_total [llength $tests_list]
+    set toptime {}
+    set topmem {}
 
     # if parallel execution is requested, allocate thread pool
     if { $parallel > 0 } {
@@ -836,7 +852,7 @@ proc testgrid {args} {
         # update summary log with requested period
         if { $logdir != "" && $refresh > 0 && [expr [clock seconds] - $refresh_timer > $refresh] } {
             # update and dump summary
-            _log_summarize $logdir $log
+            _log_summarize $logdir $log "" "" $toptime $topmem
             set refresh_timer [clock seconds]
         }
     }
@@ -855,7 +871,7 @@ proc testgrid {args} {
     # output summary logs and exit
     ######################################################
 
-    _log_summarize $logdir $log $time $list_skipped
+    _log_summarize $logdir $log $time $list_skipped $toptime $topmem
     if { $logdir != "" } {
         puts "Detailed logs are saved in $logdir"
     }
@@ -1586,6 +1602,9 @@ proc _check_log {dir group gridname casename errors log {_summary {}} {_html_log
     upvar nbtests_done nbtests_done
     upvar nbtests_total nbtests_total
     upvar csvfile csvfile
+    upvar nbtop   nbtop
+    upvar toptime toptime
+    upvar topmem  topmem
     if { $_summary != "" } { upvar $_summary summary }
     if { $_html_log != "" } { upvar $_html_log html_log }
     set summary {}
@@ -1807,6 +1826,12 @@ proc _check_log {dir group gridname casename errors log {_summary {}} {_html_log
         close $file_csv
     }
 
+    # collect top tests
+    if { [info exist nbtop] && $nbtop > 0 } {
+        _top_insert toptime "$group $gridname $casename" $elapsed_time $nbtop
+        _top_insert topmem  "$group $gridname $casename" $mem_peak     $nbtop
+    }
+
     lappend summary "CASE $group $gridname $casename: $status"
 
     set summary [join $summary "\n"]
@@ -1833,6 +1858,9 @@ proc _log_test_case {output logdir dir group grid casename logvar} {
     upvar nbtests_done nbtests_done
     upvar nbtests_total nbtests_total
     upvar csvfile csvfile
+    upvar nbtop   nbtop
+    upvar toptime toptime
+    upvar topmem  topmem
 
     set show_errors 0
 
@@ -1973,7 +2001,7 @@ proc _html_highlight {status line} {
 
 # Internal procedure to generate HTML page presenting log of the tests
 # execution in tabular form, with links to reports on individual cases
-proc _log_html_summary {logdir log totals regressions improvements skipped total_time} {
+proc _log_html_summary {logdir log totals regressions improvements skipped total_time {toptime {}} {topmem {}}} {
     global _test_case_regexp
 
     # create missing directories as needed
@@ -2039,6 +2067,24 @@ proc _log_html_summary {logdir log totals regressions improvements skipped total
             puts $fd "<td bgcolor=\"[_html_color $status]\"><a href=\"[regsub -all { } $gg /]/${name}.html\">$name</a></td>"
         }
         if { $groupgrid != "" } { puts $fd "</tr>" }
+        puts $fd "</table>"
+    }
+
+    # print top tests
+    foreach featured [list [list "Top tests by execution time" $toptime "sec"] \
+                           [list "Top tests by memory peak"    $topmem  "MiB"]] {
+        set title [lindex $featured 0]
+        set tops  [lindex $featured 1]
+        set units [lindex $featured 2]
+        if { [llength $tops] <= 0 } { continue }
+        puts $fd "<h2>$title</h2>"
+        puts $fd "<table>"
+        set rank 0
+        foreach top $tops {
+            incr rank
+            set caseid [lindex $top 0]
+            puts $fd "<tr><td align=\"right\">$rank.</td><td><a href=\"[regsub -all { } $caseid /].html\">$caseid</a><td align=\"right\">[lindex $top 1] $units</td></tr>"
+        }
         puts $fd "</table>"
     }
 
@@ -2111,8 +2157,19 @@ proc _log_html_summary {logdir log totals regressions improvements skipped total
     return
 }
 
+# Add new counter into top tests list
+proc _top_insert {_toplist caseid value nbtop} {
+    upvar $_toplist toplist
+    set value [string trim $value]
+    if { $caseid == "" || ! [string is double -strict $value] } {
+        return
+    }
+    lappend toplist [list $caseid $value]
+    set toplist [lrange [lsort -real -decreasing -index 1 $toplist] 0 [expr $nbtop - 1]]
+}
+
 # Procedure to dump summary logs of tests
-proc _log_summarize {logdir log {total_time {}} {list_skipped t}} {
+proc _log_summarize {logdir log {total_time {}} {list_skipped t} {toptime {}} {topmem {}}} {
 
     # sort log records alphabetically to have the same behavior on Linux and Windows 
     # (also needed if tests are run in parallel)
@@ -2145,6 +2202,20 @@ proc _log_summarize {logdir log {total_time {}} {list_skipped t}} {
 
     # if time is specified, add totals
     if { $total_time != "" } {
+        # print top tests
+        if { [llength $toptime] > 0 } {
+            _log_and_puts log "Top [llength $toptime] tests by execution time:"
+            foreach top $toptime {
+                _log_and_puts log "  \[[format "%6.1f" [lindex $top 1]] sec\] [lindex $top 0]"
+            }
+        }
+        if { [llength $topmem] > 0 } {
+            _log_and_puts log "Top [llength $topmem] tests by memory peak:"
+            foreach top $topmem {
+                _log_and_puts log "  \[[format "%6.0f" [lindex $top 1]] MiB\] [lindex $top 0]"
+            }
+        }
+
         if { [llength $improvements] > 1 } {
             _log_and_puts log [join $improvements "\n  "]
         }
@@ -2163,7 +2234,7 @@ proc _log_summarize {logdir log {total_time {}} {list_skipped t}} {
 
     # save log to files
     if { $logdir != "" } {
-        _log_html_summary $logdir $log $totals $regressions $improvements $skipped $total_time
+        _log_html_summary $logdir $log $totals $regressions $improvements $skipped $total_time $toptime $topmem
         _log_save $logdir/tests.log [join $log "\n"] "Tests summary"
     }
 
@@ -3010,6 +3081,9 @@ proc _testgrid_process_jobs {worker {nb_ok 0}} {
     upvar nbtests_done nbtests_done
     upvar nbtests_total nbtests_total
     upvar csvfile csvfile
+    upvar nbtop nbtop
+    upvar toptime toptime
+    upvar topmem topmem
     upvar nbpooled nbpooled
     upvar userbreak userbreak
     upvar refresh refresh
@@ -3030,7 +3104,7 @@ proc _testgrid_process_jobs {worker {nb_ok 0}} {
 
         # update summary log with requested period
         if { $logdir != "" && $refresh > 0 && [clock seconds] > $refresh_timer + $refresh } {
-            _log_summarize $logdir $log
+            _log_summarize $logdir $log "" "" $toptime $topmem
             set refresh_timer [clock seconds]
         }
     }
