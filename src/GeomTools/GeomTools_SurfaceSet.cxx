@@ -1049,8 +1049,9 @@ Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
 void  GeomTools_SurfaceSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
 {
   char buffer[255];
-  IS >> buffer;
-  if (strcmp(buffer,"Surfaces")) {
+  IS >> std::setw(sizeof(buffer)) >> buffer;
+  if (IS.fail() || strcmp(buffer, "Surfaces") != 0)
+  {
     std::cout << "Not a surface table"<<std::endl;
     return;
   }

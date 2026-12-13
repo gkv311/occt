@@ -20,6 +20,8 @@
 #include <Standard_ErrorHandler.hxx>
 #include <TopLoc_Location.hxx>
 
+#include <iomanip>
+
 //=======================================================================
 //function : operator >> (gp_Trsf& T)
 //purpose  : 
@@ -212,7 +214,7 @@ void  BinTools_LocationSet::Read(Standard_IStream& IS)
   char buffer[255];
   Standard_Integer l1,p;
 
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (IS.fail() || (strcmp(buffer,"Locations"))) {
     Standard_SStream aMsg;
     aMsg << "BinTools_LocationSet::Read: Not a location table"<<std::endl;

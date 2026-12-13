@@ -311,7 +311,7 @@ Handle(Poly_Triangulation) Poly::ReadTriangulation(Standard_IStream& IS)
   // Read a triangulation
 
   char line[100];
-  IS >> line;
+  IS >> std::setw(sizeof(line)) >> line;
   if (strcmp(line,"Poly_Triangulation")) {
 #ifdef OCCT_DEBUG
     std::cout << "Not a Triangulation in the file" << std::endl;
@@ -377,7 +377,7 @@ Handle(Poly_Polygon3D) Poly::ReadPolygon3D(Standard_IStream& IS)
   // Read a 3d polygon
 
   char line[100];
-  IS >> line;
+  IS >> std::setw(sizeof(line)) >> line;
   if (strcmp(line,"Poly_Polygon3D")) {
 #ifdef OCCT_DEBUG
     std::cout << "Not a Polygon3D in the file" << std::endl;
@@ -432,7 +432,7 @@ Handle(Poly_Polygon2D) Poly::ReadPolygon2D(Standard_IStream& IS)
   // Read a 2d polygon
 
   char line[100];
-  IS >> line;
+  IS >> std::setw(sizeof(line)) >> line;
   if (strcmp(line,"Poly_Polygon2D")) {
 #ifdef OCCT_DEBUG
     std::cout << "Not a Polygon2D in the file" << std::endl;

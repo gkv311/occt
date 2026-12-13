@@ -693,7 +693,7 @@ void  BRepTools_ShapeSet::WriteGeometry (const TopoDS_Shape& S, Standard_OStream
 static GeomAbs_Shape ReadRegularity(Standard_IStream& IS)
 {
   char buffer[255];
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   switch (buffer[0]) {
 
   case 'C' :
@@ -1220,12 +1220,11 @@ void BRepTools_ShapeSet::ReadPolygonOnTriangulation(Standard_IStream& IS,
                                                     const Message_ProgressRange& theProgress)
 {
   char buffer[255];
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (strstr(buffer,"PolygonOnTriangulations") == NULL) return;
   Standard_Integer i, j, val, nbpol = 0, nbnodes =0;
   Standard_Integer hasparameters;
   Standard_Real par;
-  Handle(TColStd_HArray1OfReal) Param;
   Handle(Poly_PolygonOnTriangulation) Poly;
   IS >> nbpol;
   //OCC19559
@@ -1237,7 +1236,7 @@ void BRepTools_ShapeSet::ReadPolygonOnTriangulation(Standard_IStream& IS,
       IS >> val;
       Nodes(j) = val;
     }
-    IS >> buffer;
+    IS >> std::setw(sizeof(buffer)) >> buffer;
 //      if (!strcasecmp(buffer, "p")) {
       Standard_Real def;
       GeomTools::GetReal(IS, def);
@@ -1355,7 +1354,7 @@ void BRepTools_ShapeSet::ReadPolygon3D(Standard_IStream& IS, const Message_Progr
   Standard_Integer i, j, p, nbpol=0, nbnodes =0, hasparameters = Standard_False;
   Standard_Real d, x, y, z;
 
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (strstr(buffer,"Polygon3D") == NULL) return;
   Handle(Poly_Polygon3D) P;
   IS >> nbpol;
@@ -1540,7 +1539,7 @@ void BRepTools_ShapeSet::ReadTriangulation(Standard_IStream& IS, const Message_P
 
   Handle(Poly_Triangulation) T;
 
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (strstr(buffer,"Triangulations") == NULL) return;
 
   IS >> nbtri;

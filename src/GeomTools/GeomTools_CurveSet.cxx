@@ -860,8 +860,9 @@ Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
 void  GeomTools_CurveSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
 {
   char buffer[255];
-  IS >> buffer;
-  if (strcmp(buffer,"Curves")) {
+  IS >> std::setw(sizeof(buffer)) >> buffer;
+  if (IS.fail() || strcmp(buffer, "Curves") != 0)
+  {
     std::cout << "Not a Curve table"<<std::endl;
     return;
   }

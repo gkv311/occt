@@ -248,8 +248,9 @@ void  TopTools_LocationSet::Read(Standard_IStream& IS, const Message_ProgressRan
   char buffer[255];
   Standard_Integer l1,p;
 
-  IS >> buffer;
-  if (strcmp(buffer,"Locations")) {
+  IS >> std::setw(sizeof(buffer)) >> buffer;
+  if (IS.fail() || strcmp(buffer,"Locations") != 0)
+  {
     std::cout << "Not a location table "<<std::endl;
     return;
   }
