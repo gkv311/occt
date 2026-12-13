@@ -31,6 +31,7 @@
 
 #include <BRep_TFace.hxx>
 
+#include <iomanip>
 #include <string.h>
 
 const Standard_CString TopTools_ShapeSet::THE_ASCII_VERSIONS[TopTools_FormatVersion_UPPER + 1] =
@@ -554,7 +555,7 @@ void  TopTools_ShapeSet::Write(Standard_OStream& OS, const Message_ProgressRange
 static TopAbs_ShapeEnum ReadShapeEnum(Standard_IStream& IS)
 {
   char buffer[255];
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
 
   switch (buffer[0]) {
 
@@ -667,8 +668,9 @@ void  TopTools_ShapeSet::Read(Standard_IStream& IS, const Message_ProgressRange&
   //-----------------------------------------
 
   char buffer[255];
-  IS >> buffer;
-  if (strcmp(buffer,"TShapes")) {
+  IS >> std::setw(sizeof(buffer)) >> buffer;
+  if (IS.fail() || strcmp(buffer,"TShapes") != 0)
+  {
     std::cout << "Not a TShape table"<<std::endl;
     // on remet le LC_NUMERIC a la precedente valeur
     IS.imbue (anOldLocale);
@@ -689,7 +691,7 @@ void  TopTools_ShapeSet::Read(Standard_IStream& IS, const Message_ProgressRange&
     ReadGeometry(T,IS,S);
     
     // Set the flags
-    IS >> buffer;
+    IS >> std::setw(sizeof(buffer)) >> buffer;
 
     // sub-shapes
     TopoDS_Shape SS;
@@ -786,7 +788,7 @@ void  TopTools_ShapeSet::Read(TopoDS_Shape& S,
     return;
   }
   char buffer[255];
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (buffer[0] == '*') 
     S = TopoDS_Shape();
   else {

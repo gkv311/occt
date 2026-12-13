@@ -41,6 +41,8 @@
 #include <TColStd_Array2OfReal.hxx>
 #include <Message_ProgressScope.hxx>
 
+#include <iomanip>
+
 #define PLANE           1
 #define CYLINDER        2
 #define CONE            3
@@ -846,7 +848,7 @@ void  BinTools_SurfaceSet::Read (Standard_IStream& IS,
                                  const Message_ProgressRange& theRange)
 {
   char buffer[255];
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (IS.fail() || strcmp(buffer,"Surfaces")) {
     Standard_SStream aMsg;
     aMsg << "BinTools_SurfaceSet::Read:  Not a surface table"<<std::endl;

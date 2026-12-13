@@ -38,6 +38,8 @@
 #include <TColStd_Array1OfReal.hxx>
 #include <Message_ProgressScope.hxx>
 
+#include <iomanip>
+
 #define LINE      1
 #define CIRCLE    2
 #define ELLIPSE   3
@@ -691,7 +693,7 @@ void  BinTools_CurveSet::Read (Standard_IStream& IS,
                                const Message_ProgressRange& theRange)
 {
   char buffer[255];
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (IS.fail() || strcmp(buffer,"Curves")) {
     Standard_SStream aMsg;
     aMsg << "BinTools_CurveSet::Read:  Not a Curve table"<<std::endl;

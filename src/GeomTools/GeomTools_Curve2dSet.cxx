@@ -839,8 +839,9 @@ Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
 void  GeomTools_Curve2dSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
 {
   char buffer[255];
-  IS >> buffer;
-  if (strcmp(buffer,"Curve2ds")) {
+  IS >> std::setw(sizeof(buffer)) >> buffer;
+  if (IS.fail() || strcmp(buffer,"Curve2ds") != 0)
+  {
     std::cout << "Not a Curve2d table"<<std::endl;
     return;
   }

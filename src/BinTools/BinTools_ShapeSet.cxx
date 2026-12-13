@@ -46,6 +46,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <Message_ProgressRange.hxx>
 
+#include <iomanip>
 #include <string.h>
 
 //=======================================================================
@@ -411,7 +412,7 @@ void  BinTools_ShapeSet::Read (Standard_IStream& IS,
   //-----------------------------------------
 
   char buffer[255];
-  IS >> buffer;
+  IS >> std::setw(sizeof(buffer)) >> buffer;
   if (IS.fail() || strcmp(buffer,"TShapes")) {
     Standard_SStream aMsg;
     aMsg << "BinTools_ShapeSet::Read: Not a TShape table"<<std::endl;
@@ -1246,7 +1247,7 @@ void BinTools_ShapeSet::ReadPolygonOnTriangulation
    const Message_ProgressRange& theRange)
 {
   char aHeader[255];
-  IS >> aHeader;
+  IS >> std::setw(sizeof(aHeader)) >> aHeader;
   if (IS.fail() || (strstr(aHeader,"PolygonOnTriangulations") == NULL))
   {
     throw Standard_Failure("BinTools_ShapeSet::ReadPolygonOnTriangulation: Not a PolygonOnTriangulation section");
@@ -1354,7 +1355,7 @@ void BinTools_ShapeSet::ReadPolygon3D (Standard_IStream& IS,
                                        const Message_ProgressRange& theRange)
 {
   char aHeader[255];
-  IS >> aHeader;
+  IS >> std::setw(sizeof(aHeader)) >> aHeader;
 
   if (IS.fail() || strstr(aHeader,"Polygon3D") == NULL)
   {
@@ -1501,7 +1502,7 @@ void BinTools_ShapeSet::ReadTriangulation (Standard_IStream& IS,
                                            const Message_ProgressRange& theRange)
 {
   char aHeader[255];
-  IS >> aHeader;
+  IS >> std::setw(sizeof(aHeader)) >> aHeader;
   if (IS.fail() || (strstr(aHeader, "Triangulations") == NULL))
   {
     throw Standard_Failure("BinTools_ShapeSet::Triangulation: Not a Triangulation section");
