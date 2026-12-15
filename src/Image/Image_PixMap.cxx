@@ -365,7 +365,7 @@ void Image_PixMap::FillRowFrom(const Standard_Size theRowTo, const Image_PixMap&
     for (Standard_Size aCol = 0; aCol < aWidth; ++aCol)
     {
       const NCollection_Vec3<Standard_Byte>& aBgr = theOther.Value<NCollection_Vec3<Standard_Byte>>(theRowFrom, aCol);
-      ChangeValue<NCollection_Vec3<Standard_Byte>>(0, aCol) = NCollection_Vec3<Standard_Byte>(aBgr.b(), aBgr.g(), aBgr.r());
+      ChangeValue<NCollection_Vec3<Standard_Byte>>(theRowTo, aCol) = NCollection_Vec3<Standard_Byte>(aBgr.b(), aBgr.g(), aBgr.r());
     }
   }
   else if ((theOther.Format() == Image_Format_BGRA && myImgFormat == Image_Format_RGBA)
@@ -377,7 +377,7 @@ void Image_PixMap::FillRowFrom(const Standard_Size theRowTo, const Image_PixMap&
     for (Standard_Size aCol = 0; aCol < aWidth; ++aCol)
     {
       const NCollection_Vec4<Standard_Byte>& aBgra = theOther.Value<NCollection_Vec4<Standard_Byte>>(theRowFrom, aCol);
-      ChangeValue<NCollection_Vec4<Standard_Byte>>(0, aCol) = NCollection_Vec4<Standard_Byte>(aBgra.b(), aBgra.g(), aBgra.r(), aBgra.a());
+      ChangeValue<NCollection_Vec4<Standard_Byte>>(theRowTo, aCol) = NCollection_Vec4<Standard_Byte>(aBgra.b(), aBgra.g(), aBgra.r(), aBgra.a());
     }
   }
   else if ((theOther.Format() == Image_Format_RGB32 && myImgFormat == Image_Format_RGB)
@@ -389,7 +389,7 @@ void Image_PixMap::FillRowFrom(const Standard_Size theRowTo, const Image_PixMap&
     for (Standard_Size aCol = 0; aCol < aWidth; ++aCol)
     {
       const NCollection_Vec3<Standard_Byte>& anRgb = theOther.Value<NCollection_Vec3<Standard_Byte>>(theRowFrom, aCol);
-      ChangeValue<NCollection_Vec3<Standard_Byte>>(0, aCol) = anRgb;
+      ChangeValue<NCollection_Vec3<Standard_Byte>>(theRowTo, aCol) = anRgb;
     }
   }
   else

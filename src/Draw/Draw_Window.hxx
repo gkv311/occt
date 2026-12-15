@@ -98,12 +98,12 @@ typedef unsigned long Drawable;
 #ifdef __OBJC__
   @class NSView;
   @class NSWindow;
-  @class NSImage;
+  @class NSBitmapImageRep;
   @class Draw_CocoaView;
 #else
   struct NSView;
   struct NSWindow;
-  struct NSImage;
+  struct NSBitmapImageRep;
   struct Draw_CocoaView;
 #endif
 #endif
@@ -288,7 +288,7 @@ private:
 #elif defined(__APPLE__)
   NSWindow*        myWindow;      //!< native window
   Draw_CocoaView*  myView;
-  NSImage*         myImageBuffer;
+  NSBitmapImageRep* myImageBuffer; //!< offscreen buffer with 1:1 pixel scale independent from screen backing scale factor
 #else
   Aspect_Drawable  myWindow;
 #endif

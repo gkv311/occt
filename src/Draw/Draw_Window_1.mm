@@ -42,16 +42,16 @@
 
 @interface Draw_CocoaView : NSView
 {
-  NSImage* myImage;
+  NSBitmapImageRep* myImage;
 }
 
-- (void )setImage: (NSImage* )theImage;
+- (void )setImage: (NSBitmapImageRep* )theImage;
 - (void )redraw;
 @end
 
 @implementation Draw_CocoaView
 
-- (void )setImage: (NSImage* )theImage
+- (void )setImage: (NSBitmapImageRep* )theImage
 {
   [theImage retain];
   [myImage release];
@@ -88,6 +88,26 @@
 }
 @end
 
+//! Prepare drawing into the offscreen buffer; drawing coordinates are specified in points
+//! and scaled to buffer pixels via CTM (display backing scale factor).
+//! Explicit NSBitmapImageRep avoids implicit upscaling by NSImage::lockFocus()
+//! allocating the backing store at current screen resolution.
+static void lockBufferFocus(NSBitmapImageRep* theRep)
+{
+  [NSGraphicsContext saveGraphicsState];
+  NSGraphicsContext* aCtx = [NSGraphicsContext graphicsContextWithBitmapImageRep: theRep];
+  [NSGraphicsContext setCurrentContext: aCtx];
+  if (aCtx == nullptr)
+  {
+    Message::SendWarning() << "Draw_Window - unable to create graphics context for offscreen buffer";
+  }
+}
+
+static void unlockBufferFocus()
+{
+  [NSGraphicsContext restoreGraphicsState];
+}
+
 static Standard_Integer getScreenBottom()
 {
   NSRect aRect = [[[NSScreen screens] objectAtIndex:0] frame];
@@ -97,6 +117,7 @@ static Standard_Integer getScreenBottom()
 
 extern Standard_Boolean Draw_VirtualWindows;
 extern Standard_Boolean Draw_LineSmoothing;
+extern Standard_Integer Draw_DpiAware;
 static Standard_Boolean Draw_IsInZoomingMode = Standard_False;
 
 Standard_Real Draw_RGBColorsArray[MAXCOLOR][3] = {{1.0,  1.0,  1.0},
@@ -200,7 +221,29 @@ void Draw_Window::init (const NCollection_Vec2<int>& theXY,
   if (myImageBuffer == NULL)
   {
     NSRect aRectNs = [myView bounds];
-    myImageBuffer  = [[NSImage alloc] initWithSize: aRectNs.size];
+    // render into buffer scaled by display backing scale factor in DPI-aware mode;
+    // otherwise use 1:1 pixel scale
+    CGFloat aScale = 1.0;
+    if (!Draw_VirtualWindows && Draw_DpiAware != 0)
+    {
+      const CGSize aRefSize  = {10.0, 10.0};
+      const CGSize aBackSize = [myView convertSizeToBacking: aRefSize];
+      if (aBackSize.width > 0.0)
+        aScale = aBackSize.width / aRefSize.width;
+    }
+    // note that only 32-bit RGBA format is supported, but not 24-bit RGB one
+    myImageBuffer  = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL
+                                                             pixelsWide: NSInteger(aRectNs.size.width  * aScale)
+                                                             pixelsHigh: NSInteger(aRectNs.size.height * aScale)
+                                                          bitsPerSample: 8
+                                                        samplesPerPixel: 4
+                                                               hasAlpha: YES
+                                                               isPlanar: NO
+                                                         colorSpaceName: NSCalibratedRGBColorSpace
+                                                            bytesPerRow: 0
+                                                           bitsPerPixel: 0];
+    // buffer size in points, so that backing scale = pixelsWide / size.width
+    [myImageBuffer setSize: aRectNs.size];
   }
 
   [myView setImage: myImageBuffer];
@@ -374,11 +417,11 @@ void Draw_Window::Destroy()
 //=======================================================================
 void Draw_Window::Clear()
 {
-  [myImageBuffer lockFocus];
+  lockBufferFocus (myImageBuffer);
   [[NSColor blackColor] set];
   NSRect anImageBounds = NSMakeRect (0.0, 0.0, myImageBuffer.size.width, myImageBuffer.size.height);
   NSRectFill (anImageBounds);
-  [myImageBuffer unlockFocus];
+  unlockBufferFocus();
 
   if (!myUseBuffer)
   {
@@ -411,9 +454,9 @@ void Draw_Window::DrawString (Standard_Integer theXLeft, Standard_Integer theYTo
                                             alpha: 1.0f];
   NSDictionary* anAttributes = [[[NSDictionary alloc] initWithObjectsAndKeys: aColor, NSForegroundColorAttributeName, nil] autorelease];
 
-  [myImageBuffer lockFocus];
+  lockBufferFocus (myImageBuffer);
   [aTextNs drawAtPoint: NSMakePoint (theXLeft, myImageBuffer.size.height - theYTop) withAttributes: anAttributes];
-  [myImageBuffer unlockFocus];
+  unlockBufferFocus();
 
   if (!myUseBuffer)
   {
@@ -432,18 +475,14 @@ void Draw_Window::DrawSegments (const Draw_XSegment* theSegments,
 
   NSBezierPath* aPath = [[[NSBezierPath alloc] init] autorelease];
 
-  NSImage* anImage = nullptr;
+  NSBitmapImageRep* anImage = myImageBuffer;
   Standard_Integer anIter = 0;
-  
+
   if (Draw_IsInZoomingMode)
   {
     // workaround for rectangle drawing when zooming
     anImage = [[myImageBuffer copy] autorelease];
     anIter  = 4;
-  }
-  else
-  {
-    anImage = myImageBuffer;
   }
 
 
@@ -456,7 +495,7 @@ void Draw_Window::DrawSegments (const Draw_XSegment* theSegments,
     [aPath lineToPoint: aPoint];
   }
 
-  [anImage lockFocus];
+  lockBufferFocus (anImage);
   NSColor* aColor = [NSColor colorWithDeviceRed: Draw_RGBColorsArray[myCurrentColor][0]
                                           green: Draw_RGBColorsArray[myCurrentColor][1]
                                            blue: Draw_RGBColorsArray[myCurrentColor][2]
@@ -472,14 +511,14 @@ void Draw_Window::DrawSegments (const Draw_XSegment* theSegments,
 
   [aCtx setShouldAntialias: wasAntialias];
 
-  [anImage unlockFocus];
+  unlockBufferFocus();
 
   if (!myUseBuffer)
   {
     [myView setImage: anImage];
     [myView redraw];
   }
-  
+
   Draw_IsInZoomingMode = Standard_False;
 }
 
@@ -522,15 +561,15 @@ Standard_Boolean Draw_Window::Save (Standard_CString theFileName) const
 {
   Cocoa_LocalPool aLocalPool;
 
-  NSBitmapImageRep* anImageRep = [NSBitmapImageRep imageRepWithData: [myImageBuffer TIFFRepresentation]];
-
   Image_PixMap aPixmap;
-  if (!Image_RWAppKit::WrapNSBitmap(aPixmap, anImageRep, theFileName))
+  if (!Image_RWAppKit::WrapNSBitmap(aPixmap, myImageBuffer, theFileName))
     return false;
 
-  // returned buffer is usually defined in Image_Format_RGBAF_half format,
-  // which is not widely supported by other image libraries
-  if (aPixmap.Format() == Image_Format_RGBAF_half)
+  if (aPixmap.Format() == Image_Format_RGBA)
+    aPixmap.SetFormat(Image_Format_RGB32); // will be ignored by Image_RWAppKit anyway...
+
+  if (aPixmap.Format() == Image_Format_RGBAF_half
+   || aPixmap.Format() == Image_Format_RGB32)
   {
     Image_AlienPixMap aCopy;
     if (!aCopy.InitZero(Image_Format_RGB, aPixmap.SizeX(), aPixmap.SizeY()))
@@ -546,8 +585,6 @@ Standard_Boolean Draw_Window::Save (Standard_CString theFileName) const
     return aCopy.Save(theFileName);
   }
 
-  // this should always work, but NSImage will save PNG files with unusual rgba64be format
-  // out of Image_Format_RGBAF_half on input
   Image_RWAppKit aRWImage;
   return aRWImage.Write(aPixmap, theFileName, "");
 }
