@@ -320,15 +320,24 @@ bool Image_RWAppKit::Write(Image_PixMap& thePixmap,
     }
 
     unsigned char* aPlanes[1] = { thePixmap.ChangeData() };
-    const bool hasAlphaComp = Image_PixMap::ImageFormatNbComponents(thePixmap.Format()) == 4
-                           || thePixmap.Format() == Image_Format_RGB32;
+
+    unsigned int aNbSamplesPerPixel = Image_PixMap::ImageFormatNbComponents(thePixmap.Format());
+    size_t       aNbBitsPerSample   = (thePixmap.SizePixelBytes() / aNbSamplesPerPixel) * 8;
+    bool         hasAlphaComp       = aNbSamplesPerPixel == 4;
+    if (thePixmap.Format() == Image_Format_RGB32)
+    {
+      // unsupported format - write it as RGBA
+      aNbSamplesPerPixel = 4;
+      aNbBitsPerSample = 8;
+      hasAlphaComp = true;
+    }
 
     NSBitmapImageRep* anImageRep = [[[NSBitmapImageRep alloc]
       initWithBitmapDataPlanes: aPlanes
                     pixelsWide: (NSInteger)thePixmap.Width()
                     pixelsHigh: (NSInteger)thePixmap.Height()
-                 bitsPerSample: (thePixmap.SizePixelBytes() / Image_PixMap::ImageFormatNbComponents(thePixmap.Format())) * 8
-               samplesPerPixel: Image_PixMap::ImageFormatNbComponents(thePixmap.Format())
+                 bitsPerSample: aNbBitsPerSample
+               samplesPerPixel: aNbSamplesPerPixel
                       hasAlpha: hasAlphaComp
                       isPlanar: NO
                 colorSpaceName: anInitColorspace
