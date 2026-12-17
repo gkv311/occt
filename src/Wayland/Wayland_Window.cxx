@@ -17,6 +17,7 @@
 #include <Aspect_WindowDefinitionError.hxx>
 #include <Aspect_WindowInputListener.hxx>
 #include <Message.hxx>
+#include <OSD_Environment.hxx>
 
 #if defined(HAVE_WAYLAND)
   #include <linux/input-event-codes.h>
@@ -24,6 +25,8 @@
   #include <wayland-egl.h> // should be included before EGL headers
   // generated from xdg-shell.xml
   #include "xdg-shell-client-protocol.pxx"
+  // generated from xdg-decoration-unstable-v1.xml
+  #include "xdg-decoration-unstable-v1-client-protocol.pxx"
 #endif
 
 #include <Wayland_DisplayConnection.hxx>
@@ -317,6 +320,71 @@ wl_pointer_listener Wayland_Window::getPointerListener()
 }
 
 // =======================================================================
+// function : getTouchListener
+// purpose  :
+// =======================================================================
+wl_touch_listener Wayland_Window::getTouchListener()
+{
+  wl_touch_listener aList = {};
+
+  aList.down = [](void* theData, wl_touch* , uint32_t , uint32_t ,
+                  wl_surface* theSurface, int32_t theId,
+                  wl_fixed_t theSurfX, wl_fixed_t theSurfY)
+  {
+    Wayland_Window* aThis = (Wayland_Window*)theData;
+    Aspect_WindowInputListener* aViewList = aThis->GetListener();
+    if (aViewList == nullptr || aThis->myWlSurface.get() != theSurface)
+      return;
+
+    const Graphic3d_Vec2d aNewPos2d = aThis->ConvertPointToBacking(Graphic3d_Vec2d(wl_fixed_to_double(theSurfX), wl_fixed_to_double(theSurfY)));
+    aViewList->AddTouchPoint((Standard_Size )theId, aNewPos2d);
+    aViewList->ProcessInput();
+  };
+
+  aList.up = [](void* theData, wl_touch* , uint32_t , uint32_t , int32_t theId)
+  {
+    Wayland_Window* aThis = (Wayland_Window*)theData;
+    Aspect_WindowInputListener* aViewList = aThis->GetListener();
+    if (aViewList == nullptr)
+      return;
+
+    if (aViewList->RemoveTouchPoint((Standard_Size )theId))
+      aViewList->ProcessInput();
+  };
+
+  aList.motion = [](void* theData, wl_touch* , uint32_t , int32_t theId,
+                    wl_fixed_t theSurfX, wl_fixed_t theSurfY)
+  {
+    Wayland_Window* aThis = (Wayland_Window*)theData;
+    Aspect_WindowInputListener* aViewList = aThis->GetListener();
+    if (aViewList == nullptr
+     || aViewList->TouchPoints().FindIndex((Standard_Size )theId) == 0)
+      return;
+
+    const Graphic3d_Vec2d aNewPos2d = aThis->ConvertPointToBacking(Graphic3d_Vec2d(wl_fixed_to_double(theSurfX), wl_fixed_to_double(theSurfY)));
+    aViewList->UpdateTouchPoint((Standard_Size )theId, aNewPos2d);
+    aViewList->ProcessInput();
+  };
+
+  // just ignore these events
+  aList.frame = [](void* , wl_touch* ) {};
+  aList.shape = [](void* , wl_touch* , int32_t , wl_fixed_t , wl_fixed_t ) {};
+  aList.orientation = [](void* , wl_touch* , int32_t , wl_fixed_t ) {};
+
+  aList.cancel = [](void* theData, wl_touch* )
+  {
+    Wayland_Window* aThis = (Wayland_Window*)theData;
+    Aspect_WindowInputListener* aViewList = aThis->GetListener();
+    if (aViewList == nullptr || !aViewList->HasTouchPoints())
+      return;
+
+    aViewList->RemoveTouchPoint((Standard_Size )-1);
+    aViewList->ProcessInput();
+  };
+  return aList;
+}
+
+// =======================================================================
 // function : getKeyboardListener
 // purpose  :
 // =======================================================================
@@ -436,7 +504,9 @@ void Wayland_Window::Close()
   // destruct in reversed order, as some object become invalid after deletion of parent
   myWlPointer.reset();
   myWlKeyboard.reset();
+  myWlTouch.reset();
   myWlEglWindow.reset();
+  myWlXdgTopDeco.reset();
   myWlXdgTop.reset();
   myWlXdgSurf.reset();
   myWlSurface.reset();
@@ -508,6 +578,10 @@ void Wayland_Window::Create(const Handle(Wayland_DisplayConnection)& theDisplay,
     myWlKeyboard.reset(wl_seat_get_keyboard(myDisplay->GetWlSeat()),
                        [](wl_keyboard* theKey) { theKey ? wl_keyboard_destroy(theKey) : (void)theKey; });
 
+  if (myDisplay->GetWlTouch() != nullptr)
+    myWlTouch.reset(wl_seat_get_touch(myDisplay->GetWlSeat()),
+                    [](wl_touch* theObj) { theObj ? wl_touch_destroy(theObj) : (void)theObj; });
+
   static const wl_pointer_listener aPointerListener = getPointerListener();
   if (myDisplay->GetWlPointer() != nullptr)
     wl_pointer_add_listener(myWlPointer.get(), &aPointerListener, this);
@@ -515,6 +589,10 @@ void Wayland_Window::Create(const Handle(Wayland_DisplayConnection)& theDisplay,
   static const wl_keyboard_listener aKeyboardListener = getKeyboardListener();
   if (myDisplay->GetWlKeyboard() != nullptr)
     wl_keyboard_add_listener(myWlKeyboard.get(), &aKeyboardListener, this);
+
+  static const wl_touch_listener aTouchListener = getTouchListener();
+  if (myDisplay->GetWlTouch() != nullptr)
+    wl_touch_add_listener(myWlTouch.get(), &aTouchListener, this);
 #else
   (void )theTitle;
   throw Aspect_WindowDefinitionError("Wayland_Window, Unable to create window - not implemented");
@@ -573,6 +651,19 @@ void Wayland_Window::Map() const
   static const xdg_toplevel_listener anXdgTopList = getXdgTopLevelListener();
   xdg_toplevel_add_listener(aThis->myWlXdgTop.get(), &anXdgTopList, aThis);
 
+  // request server-side window decorations;
+  // the decoration object should be created before the first commit of the toplevel
+  OSD_Environment aDecoEnv("CSF_WaylandDisableWindowDecoration");
+  zxdg_decoration_manager_v1* aDecorationMgr = aDecoEnv.Value().IsEmpty()
+                                             ? myDisplay->GetXdgDecorationManager() : nullptr;
+  if (aDecorationMgr != nullptr)
+  {
+    aThis->myWlXdgTopDeco.reset(zxdg_decoration_manager_v1_get_toplevel_decoration(aDecorationMgr, aThis->myWlXdgTop.get()),
+                                [](zxdg_toplevel_decoration_v1* theDeco) { theDeco != nullptr ? zxdg_toplevel_decoration_v1_destroy(theDeco) : (void)theDeco; });
+    if (aThis->myWlXdgTopDeco)
+      zxdg_toplevel_decoration_v1_set_mode(aThis->myWlXdgTopDeco.get(), ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+  }
+
   wl_surface_commit(myWlSurface.get());
   // necessary to handle xdg_surface configure right after commit to avoid errors
   wl_display_roundtrip(myDisplay->GetWlDisplay());
@@ -593,6 +684,7 @@ void Wayland_Window::Unmap() const
     return;
 
   Wayland_Window* aThis = const_cast<Wayland_Window*>(this);
+  aThis->myWlXdgTopDeco.reset();
   aThis->myWlXdgTop.reset();
   aThis->myWlXdgSurf.reset();
   wl_surface_attach(aThis->myWlSurface.get(), nullptr, 0, 0);
@@ -788,4 +880,5 @@ Aspect_VKey Wayland_Window::VirtualKeyFromNative (unsigned int theKey)
   #pragma GCC diagnostic ignored "-Wattributes"
 #endif
 #include "xdg-shell-client-protocol-impl.pxx"
+#include "xdg-decoration-unstable-v1-client-protocol-impl.pxx"
 #endif

@@ -12,8 +12,13 @@ else()
 endif()
 
 # Generates C++ wayland protocols from XML definition using wayland-scanner.
+# The XML subpath within wayland-protocols datadir can be passed as extra argument
+# for unstable protocols with mismatching file names, like "unstable/xdg-decoration/xdg-decoration-unstable-v1.xml".
 macro (OCCT_GENERATE_WAYLAND_PROTOCOL theOutFolder theProtocol)
   set (aProtXml "${WAYLAND_PROTOCOLS_DATADIR}/stable/${theProtocol}/${theProtocol}.xml")
+  if (NOT "${ARGN}" STREQUAL "")
+    set (aProtXml "${WAYLAND_PROTOCOLS_DATADIR}/${ARGN}")
+  endif()
   set (aProtHpp "${theOutFolder}/${theProtocol}-client-protocol.pxx")
   set (aProtCpp "${theOutFolder}/${theProtocol}-client-protocol-impl.pxx")
 
