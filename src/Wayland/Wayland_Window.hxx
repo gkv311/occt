@@ -32,10 +32,13 @@ struct wl_pointer_listener;
 struct wl_region;
 struct wl_surface;
 struct wl_surface_listener;
+struct wl_touch;
+struct wl_touch_listener;
 
 struct xdg_surface;
 struct xdg_toplevel;
 struct xdg_toplevel_listener;
+struct zxdg_toplevel_decoration_v1;
 
 //! This class implements basic facilities for creating Wayland window suitable for 3D Viewer initialization.
 //!
@@ -149,6 +152,9 @@ private:
   //! Fill in pointer listener callbacks.
   static wl_pointer_listener getPointerListener();
 
+  //! Fill in touch listener callbacks.
+  static wl_touch_listener getTouchListener();
+
   //! Fill in keyboard listener callbacks.
   static wl_keyboard_listener getKeyboardListener();
 
@@ -172,10 +178,12 @@ protected:
   std::shared_ptr<wl_surface>    myWlSurface;
   std::shared_ptr<xdg_surface>   myWlXdgSurf;
   std::shared_ptr<xdg_toplevel>  myWlXdgTop;
+  std::shared_ptr<zxdg_toplevel_decoration_v1> myWlXdgTopDeco;
   std::shared_ptr<wl_egl_window> myWlEglWindow;
 
   std::shared_ptr<wl_pointer>  myWlPointer;
   std::shared_ptr<wl_keyboard> myWlKeyboard;
+  std::shared_ptr<wl_touch>    myWlTouch;
 
   std::set<wl_output*> myWlOutputs;
   wl_output* myWlActiveOutput = nullptr;
