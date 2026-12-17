@@ -21,6 +21,8 @@
   #include <wayland-cursor.h>
   // generated from xdg-shell.xml
   #include "xdg-shell-client-protocol.pxx"
+  // generated from xdg-decoration-unstable-v1.xml
+  #include "xdg-decoration-unstable-v1-client-protocol.pxx"
 #endif
 
 IMPLEMENT_STANDARD_RTTIEXT(Wayland_DisplayConnection,Aspect_DisplayConnection)
@@ -55,12 +57,14 @@ void Wayland_DisplayConnection::Close()
 
   myWlPointer.reset();
   myWlKeyboard.reset();
+  myWlTouch.reset();
   myWlDisplay.reset();
 
   myWlCompositor = nullptr;
   myWlShm        = nullptr;
   myWlSeat       = nullptr;
   myWlXdgWmBase  = nullptr;
+  myWlXdgDecorationMgr = nullptr;
   myWlCursorMainImg = nullptr;
   myIsOwnDisplay = false;
 #endif
@@ -143,7 +147,12 @@ void Wayland_DisplayConnection::Init(Aspect_XDisplay* theDisplay,
       {
         // it is unclear from documentation, but it seems that version of compositor interface
         // defines version of created wl_surface from it
+        // cap by the newest wl_surface version known to libwayland headers (v6 since 1.31)
+#ifdef WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION
         static constexpr int aTopCompVer = WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION;
+#else
+        static constexpr int aTopCompVer = WL_SURFACE_OFFSET_SINCE_VERSION;
+#endif
         aThis->myWlCompositor = (wl_compositor* )wl_registry_bind(theRegistry, theId, &wl_compositor_interface,
                                                                   Min(theVersion, aTopCompVer));
         return;
@@ -187,8 +196,13 @@ void Wayland_DisplayConnection::Init(Aspect_XDisplay* theDisplay,
       }
       if (::strcmp(theInterface, "wl_seat") == 0)
       {
+      #ifdef WL_POINTER_AXIS_VALUE120_SINCE_VERSION
+        static constexpr int aTopCompVer = WL_POINTER_AXIS_VALUE120_SINCE_VERSION;
+      #else
+        static constexpr int aTopCompVer = WL_POINTER_AXIS_DISCRETE_SINCE_VERSION;
+      #endif
         aThis->myWlSeat = (wl_seat* )wl_registry_bind(theRegistry, theId, &wl_seat_interface,
-                                                      Min(theVersion, WL_POINTER_AXIS_VALUE120_SINCE_VERSION));
+                                                      Min(theVersion, aTopCompVer));
 
         static const wl_seat_listener aSeatListener =
         {
@@ -206,6 +220,12 @@ void Wayland_DisplayConnection::Init(Aspect_XDisplay* theDisplay,
                                             [](wl_keyboard* theKey) { theKey ? wl_keyboard_destroy(theKey) : (void)theKey; });
             else if ((theCaps & WL_SEAT_CAPABILITY_KEYBOARD) == 0 && aSeatThis->myWlKeyboard)
               aSeatThis->myWlKeyboard.reset();
+
+            if ((theCaps & WL_SEAT_CAPABILITY_TOUCH) != 0 && !aSeatThis->myWlTouch)
+              aSeatThis->myWlTouch.reset(wl_seat_get_touch(theSeat),
+                                         [](wl_touch* theObj) { theObj ? wl_touch_destroy(theObj) : (void)theObj; });
+            else if ((theCaps & WL_SEAT_CAPABILITY_TOUCH) == 0 && aSeatThis->myWlTouch)
+              aSeatThis->myWlTouch.reset();
           },
           .name = [](void* , wl_seat* , const char* ) {}
         };
@@ -225,6 +245,14 @@ void Wayland_DisplayConnection::Init(Aspect_XDisplay* theDisplay,
 
         aThis->myWlXdgWmBase = (xdg_wm_base* )wl_registry_bind(theRegistry, theId, &xdg_wm_base_interface, 1);
         xdg_wm_base_add_listener(aThis->myWlXdgWmBase, &anXdgBaseList, aThis);
+        return;
+      }
+      if (::strcmp(theInterface, zxdg_decoration_manager_v1_interface.name) == 0)
+      {
+        // optional extension for server-side window decorations (title bar, borders);
+        // when unavailable, the window is created without decorations
+        aThis->myWlXdgDecorationMgr = (zxdg_decoration_manager_v1* )wl_registry_bind(theRegistry, theId,
+                                                                                     &zxdg_decoration_manager_v1_interface, 1);
         return;
       }
     },
@@ -299,6 +327,7 @@ void Wayland_DisplayConnection::SetWlMainCursor(wl_pointer* thePointer, uint32_t
   }
 
   myWlCursorScale = Round(theScale);
+  const int aWlScaleInt = (int)Round(theScale);
   if (!myWlCursorTheme)
     myWlCursorTheme.reset(wl_cursor_theme_load(nullptr, Max(24, (int)Round(24 * myWlCursorScale)), myWlShm),
                           [](wl_cursor_theme* theObj) { theObj ? wl_cursor_theme_destroy(theObj) : (void)theObj; });
@@ -321,14 +350,26 @@ void Wayland_DisplayConnection::SetWlMainCursor(wl_pointer* thePointer, uint32_t
       return;
 
     if (wl_surface_get_version(myWlCursorMainSurf.get()) >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION)
-      wl_surface_set_buffer_scale(myWlCursorMainSurf.get(), (int)Round(myWlCursorScale));
+      wl_surface_set_buffer_scale(myWlCursorMainSurf.get(), aWlScaleInt);
 
     wl_surface_attach(myWlCursorMainSurf.get(), aBuffer, 0, 0);
+
+    // a commit without damage leaves the previous buffer content unchanged,
+    // so the compositor would keep displaying the old cursor image
+    if (wl_surface_get_version(myWlCursorMainSurf.get()) >= WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION)
+      wl_surface_damage_buffer(myWlCursorMainSurf.get(), 0, 0,
+                               myWlCursorMainImg->width, myWlCursorMainImg->height);
+    else
+      wl_surface_damage(myWlCursorMainSurf.get(), 0, 0,
+                        myWlCursorMainImg->width  / aWlScaleInt,
+                        myWlCursorMainImg->height / aWlScaleInt);
+
     wl_surface_commit(myWlCursorMainSurf.get());
   }
 
   wl_pointer_set_cursor(thePointer, theSerial, myWlCursorMainSurf.get(),
-                        myWlCursorMainImg->hotspot_x, myWlCursorMainImg->hotspot_y);
+                        myWlCursorMainImg->hotspot_x / aWlScaleInt,
+                        myWlCursorMainImg->hotspot_y / aWlScaleInt);
 #else
   (void)thePointer, (void)theSerial, (void)theScale;
   (void)myWlCursorMainImg, (void)myWlCursorScale;

@@ -30,7 +30,9 @@ struct wl_pointer;
 struct wl_seat;
 struct wl_shm;
 struct wl_surface;
+struct wl_touch;
 struct xdg_wm_base;
+struct zxdg_decoration_manager_v1;
 
 //! This class creates and provides connection with Wayland server.
 class Wayland_DisplayConnection : public Aspect_DisplayConnection
@@ -98,8 +100,14 @@ public:
   //! Return native keyboard.
   wl_keyboard* GetWlKeyboard() { return myWlKeyboard.get(); }
 
+  //! Return native touch input device.
+  wl_touch* GetWlTouch() { return myWlTouch.get(); }
+
   //! Return native XDG WM base.
   xdg_wm_base* GetXDGWMBase() { return myWlXdgWmBase; }
+
+  //! Return XDG toplevel decoration manager, or NULL when server has no xdg_decoration_unstable_v1 extension.
+  zxdg_decoration_manager_v1* GetXdgDecorationManager() { return myWlXdgDecorationMgr; }
 
   //! Return cached scale of specified output.
   int32_t GetOutputScale(const wl_output* theOutput) const
@@ -124,6 +132,7 @@ private:
 
   std::shared_ptr<wl_pointer>  myWlPointer;
   std::shared_ptr<wl_keyboard> myWlKeyboard;
+  std::shared_ptr<wl_touch>    myWlTouch;
 
   std::shared_ptr<wl_cursor_theme> myWlCursorTheme;
   std::shared_ptr<wl_surface> myWlCursorMainSurf;
@@ -133,6 +142,7 @@ private:
   wl_shm*        myWlShm        = nullptr;
   wl_seat*       myWlSeat       = nullptr;
   xdg_wm_base*   myWlXdgWmBase  = nullptr;
+  zxdg_decoration_manager_v1* myWlXdgDecorationMgr = nullptr;
 
   wl_cursor_image* myWlCursorMainImg = nullptr;
 
