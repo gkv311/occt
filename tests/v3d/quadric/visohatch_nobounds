@@ -1,0 +1,26 @@
+puts {
+# =============================================================================
+# visohatch - pattern on a face with a hole
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+# face with a hole
+box b 40 40 5
+pcylinder c 12 5
+ttranslate c 20 20 0
+bcut t b c
+box fl 60 60 3
+ttranslate fl -10 -10 -4
+
+vinit View1
+vdisplay t fl
+vaspects t fl -material CHARCOAL
+vfit
+# hatch lines are normally clipped by the face boundary
+visohatch t -pattern 45 -offset 2 -2 -nobounds 0
+vdump $imagedir/${casename}_off.png
+
+# -nobounds clamps hatching by parametric range of faces ignoring their boundaries
+visohatch t -pattern 45 -offset 2 -2 -nobounds 1
+vdump $imagedir/${casename}_on.png

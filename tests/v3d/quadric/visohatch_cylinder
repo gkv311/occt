@@ -1,0 +1,28 @@
+puts {
+# =============================================================================
+# visohatch - hatch pattern on a cylinder, rescaling, isoOnTriangulation
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+pcylinder s 20 50
+vinit View1
+vdisplay s -dispMode 1
+vaspects s -material CHARCOAL
+vfit
+
+visohatch s -isoOnTriangulation 1 -pattern 90 -offset 1 0 -dashes 6 -4
+vdump $imagedir/${casename}.png
+
+# pattern sewn across faces by common base point (lateral face + caps)
+visohatch s -isoOnTriangulation 1 -pattern 0 -offset 3 3 -pattern 90 -offset 3 3
+vdump $imagedir/${casename}_cross.png
+
+# lateral face of cylinder is parameterized by angle (radians) and height (length units),
+# so the same pattern fills it unevenly comparing to the cap face
+visohatch s -isoOnTriangulation 1 -pattern 0 -offset 3 3 -pattern 90 -offset 3 3 -rescale 0
+vdump $imagedir/${casename}_rescale_off.png
+
+# with rescaling
+visohatch s -isoOnTriangulation 1 -pattern 0 -offset 3 3 -pattern 90 -offset 3 3 -rescale 1
+vdump $imagedir/${casename}_rescale_on.png
