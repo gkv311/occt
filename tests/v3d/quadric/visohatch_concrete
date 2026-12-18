@@ -1,0 +1,31 @@
+puts {
+# =============================================================================
+# visohatch - hatch pattern CONCRETE
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+box s 8000 8000 200
+vinit View1
+vtop
+vdisplay s -dispMode 1
+vaspects s -material CHARCOAL
+vfit
+
+# concrete pattern (13 pattern lines, including dot cycles)
+visohatch s \
+  -pattern  50     -basePoint 1121054.4   292760.4   -offset 2186.209  -191.269 -dashes 228.6  -2514.6 \
+  -pattern 355     -basePoint 1121054.4   292760.4   -offset -422.914  2292.682 -dashes 182.88 -2011.68 \
+  -pattern 100.451 -basePoint 1121236.584 292744.461 -offset 1763.295  2101.413 -dashes 194.28 -2137.081 \
+  -pattern  46.184 -basePoint 1121054.4   293370.0   -offset 3252.952  -504.503 -dashes 342.9  -3771.9 \
+  -pattern  96.636 -basePoint 1121325.479 293327.958 -offset 2848.85   2969.113 -dashes 291.42 -3205.624 \
+  -pattern 351.184 -basePoint 1121054.4   293370.0   -offset 2848.85   2969.113 -dashes 274.32 -3017.52 \
+  -pattern  21     -basePoint 1121359.2   293217.6   -offset 1819.373 -1227.182 -dashes 228.6  -2514.6 \
+  -pattern 326     -basePoint 1121359.2   293217.6   -offset  741.625  2210.257 -dashes 182.88 -2011.68 \
+  -pattern  71.451 -basePoint 1121510.814 293115.335 -offset 2560.998   983.075 -dashes 194.28 -2137.081 \
+  -pattern  37.5   -basePoint 1121054.4   292760.4   -offset   37.063  1014.66  -dashes 0.0 -1987.296 0.0 -2042.16  0.0 -2019.3 \
+  -pattern   7.5   -basePoint 1121054.4   292760.4   -offset  801.836  1202.167 -dashes 0.0 -1164.336 0.0 -1941.576 0.0  -769.62 \
+  -pattern 327.5   -basePoint 1120374.696 292760.4   -offset 1627.091   -68.747 -dashes 0.0  -762.0   0.0 -2377.44  0.0 -3154.68 \
+  -pattern 317.5   -basePoint 1120069.896 292760.4   -offset 1777.551   305.12  -dashes 0.0  -990.6   0.0 -1578.864 0.0 -2240.28
+
+vdump $imagedir/${casename}.png

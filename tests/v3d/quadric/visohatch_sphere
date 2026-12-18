@@ -1,0 +1,21 @@
+puts {
+# =============================================================================
+# visohatch - pattern on a sphere
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+psphere s 25
+vinit View1
+vdisplay s -dispMode 1
+vaspects s -material CHARCOAL
+vfit
+
+visohatch s -pattern 0 -offset 2.5 -2.5
+vdump $imagedir/${casename}_0.png
+
+visohatch s -pattern 90 -offset 2.5 -2.5
+vdump $imagedir/${casename}_90.png
+
+visohatch s -pattern 45 -offset 2.5 -2.5
+vdump $imagedir/${casename}_45.png

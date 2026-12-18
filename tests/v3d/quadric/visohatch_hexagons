@@ -1,0 +1,20 @@
+puts {
+# =============================================================================
+# visohatch - multi-line hatch pattern HEXAGONS on a box
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+box s 400 400 40
+vinit View1
+vtop
+vdisplay s -dispMode 1
+vaspects s -material CHARCOAL
+vfit
+
+# Hatch pattern HEXAGONS
+visohatch s -pattern 0   -basePoint 37033.2 9758.68 -offset   0.0  -65.991 -dashes 38.1 -76.2 \
+            -pattern 120 -basePoint 37033.2 9758.68 -offset -57.15 -32.996 -dashes 38.1 -76.2 \
+            -pattern 60  -basePoint 37071.3 9758.68 -offset -57.15  32.996 -dashes 38.1 -76.2
+
+vdump $imagedir/${casename}.png

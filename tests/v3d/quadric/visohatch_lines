@@ -1,0 +1,36 @@
+puts {
+# =============================================================================
+# visohatch - line patterns on a box
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+box s 100 100 20
+vinit View1
+vdisplay s -dispMode 1
+vaspects s -material CHARCOAL
+vfit
+
+# offset vector shifts each successive line
+visohatch s -pattern 45 -offset 5 -5
+vdump $imagedir/${casename}.png
+
+# non-zero base point anchoring the pattern
+visohatch s -pattern 45 -offset 5 -5 -basePoint 12.5 25.0
+vdump $imagedir/${casename}_basepoint.png
+
+# scaled pattern definition
+visohatch s -pattern 45 -offset 5 -5 -scale 0.5
+vdump $imagedir/${casename}_scaled.png
+
+# dashed lines: positive - pen down, negative - pen up, 0 - dot
+visohatch s -pattern 0 -offset 10 10 -dashes 6 -4
+vdump $imagedir/${casename}_dash.png
+
+# multi-line pattern (crosshatch) with dashes
+visohatch s -pattern 45 -offset 8 -8 -dashes 5 -3 -pattern 135 -offset 8 8 -dashes 5 -3
+vdump $imagedir/${casename}_cross.png
+
+# dot-dashed line
+visohatch s -pattern 90 -offset 5 5 -dashes 0 -3 4 -3
+vdump $imagedir/${casename}_dot.png
