@@ -14,16 +14,54 @@
 // Alternatively, this file may be used under the terms of Open CASCADE
 // commercial license or contractual agreement.
 
+#include <Hatch_Hatcher.hxx>
 
+#include <BVH_BoxSet.hxx>
+#include <BVH_Ray.hxx>
+#include <BVH_Tools.hxx>
+#include <BVH_Traverse.hxx>
 #include <gp_Dir2d.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec2d.hxx>
-#include <Hatch_Hatcher.hxx>
 #include <Hatch_Line.hxx>
 #include <Hatch_Parameter.hxx>
 #include <IntAna2d_AnaIntersection.hxx>
 #include <IntAna2d_IntPoint.hxx>
 #include <Standard_OutOfRange.hxx>
+
+#include <utility>
+
+namespace
+{
+  //! Functor selecting pairs of overlapping hatch lines and trimming segments.
+  class Hatch_LineSegmentSelector : public BVH_PairTraverse< double, 2, BVH_BoxSet<double, 2, Standard_Integer> >
+  {
+  public:
+
+    //! Rejection of the pair of nodes by bounding boxes intersection.
+    virtual Standard_Boolean RejectNode(const BVH_Vec2d& theCornerMin1,
+                                        const BVH_Vec2d& theCornerMax1,
+                                        const BVH_Vec2d& theCornerMin2,
+                                        const BVH_Vec2d& theCornerMax2,
+                                        double& theMetric) const Standard_OVERRIDE
+    {
+      (void )theMetric;
+      return BVH_Box<double, 2>(theCornerMin1, theCornerMax1).IsOut (theCornerMin2, theCornerMax2);
+    }
+
+    //! Buffers the pair of indices of overlapping elements.
+    virtual Standard_Boolean Accept(const Standard_Integer theIndex1,
+                                    const Standard_Integer theIndex2) Standard_OVERRIDE
+    {
+      myPairs.push_back (std::make_pair(myBVHSet1->Element (theIndex1),
+                                        myBVHSet2->Element (theIndex2)));
+      return Standard_False;
+    }
+
+    //! Pairs of indices of overlapping elements: line index and segment index.
+    std::vector<std::pair<Standard_Integer, Standard_Integer> > myPairs;
+  };
+}
 
 //=======================================================================
 //function : Hatch_Hatcher
@@ -111,37 +149,162 @@ void  Hatch_Hatcher::Trim
    const Standard_Real End,
    const Standard_Integer Index)
 {
+  for (Standard_Integer iLine = 1; iLine <= myLines.Length(); iLine++)
+  {
+    intersectLineWithTrim(iLine, L, Start, End, Index);
+  }
+}
+
+//=======================================================================
+//function : intersectLineWithTrim
+//=======================================================================
+void Hatch_Hatcher::intersectLineWithTrim(const Standard_Integer theLineIdx,
+                                          const gp_Lin2d& L,
+                                          const Standard_Real Start,
+                                          const Standard_Real End,
+                                          const Standard_Integer Index)
+{
   IntAna2d_IntPoint        Pinter;
   IntAna2d_AnaIntersection Inters;
-  Standard_Integer         iLine;
-  for (iLine = 1; iLine <= myLines.Length(); iLine++) {
-    Inters.Perform(myLines(iLine).myLin,L);
-    if (Inters.IsDone()) {
-      if (!Inters.IdenticalElements() && !Inters.ParallelElements()) {
-	// we have got something
-	Pinter  = Inters.Point(1);
-	Standard_Real linePar = Pinter.ParamOnSecond();
-	if (linePar -   Start < - myToler) continue;
-	if (linePar -   End   >   myToler) continue;
-	Standard_Real norm = L.Direction() ^ myLines(iLine).myLin.Direction();
-	if (linePar -   Start <   myToler) {
-	  // on the limit of the trimming segment
-	  // accept if the other extremity is on the left
-	  if (norm < 0) continue;
-	}
-	if (linePar -   End   >  -myToler) {
-	  // on the limit of the trimming segment
-	  // accept if the other extremity is on the left
-	  if (norm > 0) continue;
-	}
-	// insert the parameter
-	myLines(iLine).AddIntersection (Pinter.ParamOnFirst(),
-					norm > 0,
-					Index,
-					Pinter.ParamOnSecond(),
-					myToler);
-      }
+  Inters.Perform(myLines(theLineIdx).myLin,L);
+  if (!Inters.IsDone())
+  {
+    return;
+  }
+
+  if (Inters.IdenticalElements() || Inters.ParallelElements())
+  {
+    return;
+  }
+
+  // we have got something
+  Pinter  = Inters.Point(1);
+  Standard_Real linePar = Pinter.ParamOnSecond();
+  if (linePar -   Start < - myToler) return;
+  if (linePar -   End   >   myToler) return;
+  Standard_Real norm = L.Direction() ^ myLines(theLineIdx).myLin.Direction();
+  if (linePar -   Start <   myToler)
+  {
+    // on the limit of the trimming segment
+    // accept if the other extremity is on the left
+    if (norm < 0) return;
+  }
+  if (linePar -   End   >  -myToler)
+  {
+    // on the limit of the trimming segment
+    // accept if the other extremity is on the left
+    if (norm > 0) return;
+  }
+  // insert the parameter
+  myLines(theLineIdx).AddIntersection (Pinter.ParamOnFirst(),
+          norm > 0,
+          Index,
+          Pinter.ParamOnSecond(),
+          myToler);
+}
+
+// =======================================================================
+// function : AddBoundarySegment
+// =======================================================================
+void Hatch_Hatcher::AddBoundarySegment(const gp_Pnt2d& P1,
+                                       const gp_Pnt2d& P2,
+                                       const Standard_Integer Index)
+{
+  gp_Vec2d V(P1, P2);
+  if (Abs(V.X()) > 0.9 * RealLast())
+    V.Multiply(1/V.X());
+  else if (Abs(V.Y()) > 0.9 * RealLast())
+    V.Multiply(1/V.Y());
+
+  if (V.Magnitude() > myToler)
+  {
+    BndSegment aSegment;
+    aSegment.Line   = gp_Lin2d(P1, gp_Dir2d(V));
+    aSegment.Length = P1.Distance(P2);
+    aSegment.Index  = Index;
+    myBndSegments.push_back(aSegment);
+  }
+}
+
+// =======================================================================
+// function : Intersect
+// =======================================================================
+void Hatch_Hatcher::Intersect()
+{
+  if (myBndSegments.empty() || myLines.IsEmpty())
+  {
+    return;
+  }
+
+  typedef BVH_Box<double, 2>::BVH_VecNt BVH_Vec2;
+
+  // bounding box of trimming segments
+  BVH_Box<double, 2> aSegsBox;
+  for (size_t aSegIdx = 0; aSegIdx < myBndSegments.size(); ++aSegIdx)
+  {
+    const BndSegment& aSegment = myBndSegments[aSegIdx];
+    aSegsBox.Add(BVH_Vec2(aSegment.Line.Location().X(), aSegment.Line.Location().Y()));
+    aSegsBox.Add(BVH_Vec2(aSegment.Line.Location().X() + aSegment.Line.Direction().X() * aSegment.Length,
+                          aSegment.Line.Location().Y() + aSegment.Line.Direction().Y() * aSegment.Length));
+  }
+
+  const BVH_Vec2 aHalfToler(myToler, myToler);
+
+  // add hatch lines clipped by the segments bounding box
+  BVH_BoxSet<double, 2, Standard_Integer> aLinesSet;
+  for (Standard_Integer aLineIdx = 1; aLineIdx <= myLines.Length(); ++aLineIdx)
+  {
+    const gp_Lin2d& aLine = myLines(aLineIdx).myLin;
+    BVH_Ray<double, 2> aRay(BVH_Vec2(aLine.Location().X(), aLine.Location().Y()),
+                            BVH_Vec2(aLine.Direction().X(), aLine.Direction().Y()));
+    double aParamIn = 0.0, aParamOut = 0.0;
+    if (!BVH_Tools<double, 2>::LineBoxIntersection(aRay, aSegsBox, aParamIn, aParamOut))
+    {
+      continue;
     }
+
+    BVH_Box<double, 2> aLineBox;
+    aLineBox.Add(aRay.Origin + aRay.Direct * aParamIn);
+    aLineBox.Add(aRay.Origin + aRay.Direct * aParamOut);
+    aLinesSet.Add(aLineIdx,
+                  BVH_Box<double, 2>(aLineBox.CornerMin() - aHalfToler,
+                                     aLineBox.CornerMax() + aHalfToler));
+  }
+  if (aLinesSet.Size() == 0)
+  {
+    return;
+  }
+
+  aLinesSet.Build();
+
+  // build BVH over trimming segments
+  BVH_BoxSet<double, 2, Standard_Integer> aSegsSet;
+  for (size_t aSegIdx = 0; aSegIdx < myBndSegments.size(); ++aSegIdx)
+  {
+    const BndSegment& aSegment = myBndSegments[aSegIdx];
+    const BVH_Vec2 aP1(aSegment.Line.Location().X(), aSegment.Line.Location().Y());
+    const BVH_Vec2 aP2(aP1.x() + aSegment.Line.Direction().X() * aSegment.Length,
+                       aP1.y() + aSegment.Line.Direction().Y() * aSegment.Length);
+    BVH_Box<double, 2> aSegBox;
+    aSegBox.Add(aP1);
+    aSegBox.Add(aP2);
+    aSegsSet.Add(static_cast<Standard_Integer>(aSegIdx),
+                 BVH_Box<double, 2>(aSegBox.CornerMin() - aHalfToler,
+                                    aSegBox.CornerMax() + aHalfToler));
+  }
+  aSegsSet.Build();
+
+  // select pairs of overlapping lines and segments
+  Hatch_LineSegmentSelector aSelector;
+  aSelector.SetBVHSets(&aLinesSet, &aSegsSet);
+  aSelector.Select();
+
+  // compute exact intersections for the selected pairs
+  for (size_t aPairIdx = 0; aPairIdx < aSelector.myPairs.size(); ++aPairIdx)
+  {
+    const BndSegment& aSegment = myBndSegments[aSelector.myPairs[aPairIdx].second];
+    intersectLineWithTrim(aSelector.myPairs[aPairIdx].first,
+                          aSegment.Line, 0.0, aSegment.Length, aSegment.Index);
   }
 }
 

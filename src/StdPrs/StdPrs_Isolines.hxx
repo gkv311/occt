@@ -27,6 +27,66 @@
 
 class TopLoc_Location;
 
+//! Describes a single line definition within hatch pattern.
+struct StdPrs_HatchLine
+{
+public:
+
+  //! Empty constructor.
+  StdPrs_HatchLine() {}
+
+  //! Constructor.
+  StdPrs_HatchLine(const Graphic3d_Vec2d& theBasePoint,
+                   const double           theAngle,
+                   const Graphic3d_Vec2d& theOffset,
+                   const std::vector<double>& theDashes = std::vector<double>())
+  : BasePoint(theBasePoint),
+    Offset(theOffset),
+    Angle(theAngle),
+    Dashes(theDashes)
+  {}
+
+  //! Returns the unit vector of the main direction.
+  Graphic3d_Vec2d MainDirection() const { return Graphic3d_Vec2d(Cos(Angle), Sin(Angle)); }
+
+  //! Returns the total length of the dashes cycle.
+  //! Zero length means the line is solid (non-dashed).
+  double DashesLength() const
+  {
+    double aLength = 0.0;
+    for (const double aDashIter : Dashes)
+      aLength += Abs (aDashIter);
+
+    return aLength;
+  }
+
+  //! Equality comparator.
+  bool operator==(const StdPrs_HatchLine& theOther) const
+  {
+    return BasePoint == theOther.BasePoint
+        && Angle == theOther.Angle
+        && Offset == theOther.Offset
+        && Dashes == theOther.Dashes;
+  }
+
+  //! Inequality comparator.
+  bool operator!=(const StdPrs_HatchLine& theOther) const { return !operator==(theOther); }
+
+public:
+
+  Graphic3d_Vec2d BasePoint;   //!< line anchoring point
+  Graphic3d_Vec2d Offset;      //!< offset between neighbor lines (may be non-orthogonal to main direction)
+  double          Angle = 0.0; //!< main direction angle in radians
+
+  //! Dashes cycle: positive value means 'pen down', negative value means 'pen up'
+  //! and zero value means a dot. Empty list means a solid line.
+  std::vector<double> Dashes = {};
+
+};
+
+//! Sequence of lines defining a hatch pattern.
+typedef std::vector<StdPrs_HatchLine> StdPrs_HatchPattern;
+
 //! Tool for computing isoline representation for a face or surface.
 //! Depending on a flags set to the given Prs3d_Drawer instance, on-surface (is used
 //! by default) or on-triangulation isoline builder algorithm will be used.
@@ -170,6 +230,25 @@ public:
                                             const TColStd_SequenceOfReal&       theUIsoParams,
                                             const TColStd_SequenceOfReal&       theVIsoParams);
 
+  //! Computes hatch pattern presentation for all faces in the shape.
+  //! The hatch pattern is defined in the 2D parametric space of the face.
+  //! @param[out] thePolylines  the sequence of result polylines
+  //! @param[in] theShape       the shape with faces
+  //! @param[in] thePattern     the hatch pattern definition
+  //! @param[in] theDrawer      the display settings
+  //! @param[in] theDeflection  the deflection value
+  //! @param[in] theToRescaleParams flag to re-scale pattern parameters (base point, direction, offset, dashes)
+  //!                               from metric-like units to the parametric space
+  //! @param[in] theToIgnoreFaceBounds flag to clamp hatch lines only by the 2D parametric range of faces
+  //!                                  ignoring boundaries and holes.
+  Standard_EXPORT static void AddHatch(Prs3d_NListOfSequenceOfPnt& thePolylines,
+                                       const TopoDS_Shape&         theShape,
+                                       const StdPrs_HatchPattern&  thePattern,
+                                       const Handle(Prs3d_Drawer)& theDrawer,
+                                       const Standard_Real         theDeflection,
+                                       const Standard_Boolean      theToRescaleParams = true,
+                                       const Standard_Boolean      theToIgnoreFaceBounds = false);
+
   //! Evaluate sequence of parameters for drawing uv isolines for a given face.
   //! @param[in] theFace  the face.
   //! @param[in] theNbIsoU  the number of u isolines.
@@ -218,6 +297,32 @@ public:
   };
 
 private:
+
+  //! Computes hatch pattern on surface.
+  //! @param[out] thePolylines         the sequence of result polylines
+  //! @param[in] theSurface            the surface
+  //! @param[in] thePattern            the hatch pattern definition
+  //! @param[in] theDrawer             the display settings
+  //! @param[in] theDeflection         the deflection value
+  //! @param[in] theToRescaleParams    flag to re-scale pattern parameters
+  //! @param[in] theToIgnoreFaceBounds flag to clamp hatch lines only by the 2D parametric range of the face
+  Standard_EXPORT static void addHatchOnSurface(Prs3d_NListOfSequenceOfPnt& thePolylines,
+                                                const Handle(BRepAdaptor_Surface)& theSurface,
+                                                const StdPrs_HatchPattern& thePattern,
+                                                const Handle(Prs3d_Drawer)& theDrawer,
+                                                const Standard_Real theDeflection,
+                                                const Standard_Boolean theToRescaleParams,
+                                                const Standard_Boolean theToIgnoreFaceBounds);
+
+  //! Computes hatch pattern on triangulation of the face.
+  //! @param[out] thePolylines       the sequence of result polylines
+  //! @param[in]  theFace            the face with triangulation
+  //! @param[in]  thePattern         the hatch pattern definition
+  //! @param[in]  theToRescaleParams flag to re-scale pattern parameters
+  Standard_EXPORT static void addHatchOnTriangulation(Prs3d_NListOfSequenceOfPnt& thePolylines,
+                                                      const TopoDS_Face&          theFace,
+                                                      const StdPrs_HatchPattern&  thePattern,
+                                                      const Standard_Boolean      theToRescaleParams);
 
   //! Computes isolines on surface.
   //! @param[in] theSurface  the surface

@@ -119,6 +119,7 @@
 #include <SelectMgr_EntityOwner.hxx>
 #include <SelectMgr_Selection.hxx>
 #include <StdFail_NotDone.hxx>
+#include <StdPrs_Isolines.hxx>
 #include <StdPrs_ShadedShape.hxx>
 #include <StdPrs_WFShape.hxx>
 #include <TopoDS_Wire.hxx>
@@ -140,12 +141,14 @@
 #include <BRepExtrema_ExtPC.hxx>
 #include <BRepExtrema_ExtPF.hxx>
 
+#include <Prs3d.hxx>
 #include <Prs3d_Arrow.hxx>
 #include <Prs3d_ArrowAspect.hxx>
 #include <Prs3d_DatumAttribute.hxx>
 #include <Prs3d_DatumAspect.hxx>
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_VertexDrawMode.hxx>
+#include <Prs3d_IsoAspect.hxx>
 #include <Prs3d_LineAspect.hxx>
 #include <Prs3d_PointAspect.hxx>
 #include <Prs3d_Presentation.hxx>
@@ -159,6 +162,7 @@
 #include <TColStd_HSequenceOfAsciiString.hxx>
 
 #include <array>
+#include <cstdlib>
 
 extern ViewerTest_DoubleMapOfInteractiveAndName& GetMapOfAIS();
 extern Standard_Boolean VDisplayAISObject (const TCollection_AsciiString& theName,
@@ -6899,6 +6903,48 @@ public:
     SetToUpdate();
   }
 
+public:
+
+  //! Set hatch pattern for filling faces.
+  void SetHatchPattern(const StdPrs_HatchPattern& thePattern)
+  {
+    if (myHatchPattern == thePattern)
+      return;
+
+    myHatchPattern = thePattern;
+    SetToUpdate();
+  }
+
+  //! Set to clamp hatch lines just by parametric range of face ignoring its boundaries.
+  void SetHatchIgnoreBounds(bool theToIgnore)
+  {
+    if (myToIgnoreHatchBounds == theToIgnore)
+      return;
+
+    myToIgnoreHatchBounds = theToIgnore;
+    SetToUpdate();
+  }
+
+  //! Set to re-scale hatch pattern parameters to the parametric space of each face.
+  void SetHatchRescaleParams(bool theToRescale)
+  {
+    if (myToRescaleHatchParams == theToRescale)
+      return;
+
+    myToRescaleHatchParams = theToRescale;
+    SetToUpdate();
+  }
+
+  //! Set to compute hatch pattern on triangulation of faces (Prs3d_Drawer::IsoOnTriangulation flag).
+  void SetIsoOnTriangulation(bool theToEnable)
+  {
+    if (myDrawer->IsoOnTriangulation() == theToEnable)
+      return;
+
+    myDrawer->SetIsoOnTriangulation(theToEnable);
+    SetToUpdate();
+  }
+
 private:
 
   //! Compute presentation.
@@ -6927,11 +6973,24 @@ private:
     else if (aFaceBoundaryBack == 2)
       myDrawer->UnsetOwnFaceBoundaryDraw();
 
+    if (!myHatchPattern.empty())
+      computeHatch(thePrs);
+
     if (myToShowFaces)
       computeFaceVectors(thePrs, !myToShowTangents);
 
     if (myToShowEdges && myToShowTangents)
       computeEdgeTangents(thePrs);
+  }
+
+  //! Add hatch pattern filling of face(s).
+  void computeHatch(const Handle(Prs3d_Presentation)& thePrs)
+  {
+    Prs3d_NListOfSequenceOfPnt aPolylines;
+    StdPrs_Isolines::AddHatch(aPolylines, myshape, myHatchPattern, myDrawer,
+                              StdPrs_ToolTriangulatedShape::GetDeflection(myshape, myDrawer),
+                              myToRescaleHatchParams, myToIgnoreHatchBounds);
+    Prs3d::AddPrimitivesGroup(thePrs, myDrawer->UIsoAspect(), aPolylines);
   }
 
   //! Add curve(s) tangents.
@@ -7238,6 +7297,10 @@ private:
   Standard_Boolean myToShowFaces = false;
   Standard_Boolean myToNormalizeVec = true;
 
+  StdPrs_HatchPattern myHatchPattern;
+  Standard_Boolean myToRescaleHatchParams = true;
+  Standard_Boolean myToIgnoreHatchBounds = false;
+
   std::array<Handle(Graphic3d_AspectLine3d), TopAbs_EXTERNAL + 2> myOrientAspects;
   std::array<TopoDS_Compound, TopAbs_EXTERNAL + 1> myColoredEdges;
 
@@ -7474,6 +7537,212 @@ static int VOriShape (Draw_Interpretor& theDI,
   }
 
   ViewerTest::Display (aShapeName, aShapePrs);
+  return 0;
+}
+
+//! Parses a single real value from string (the whole string should be consumed).
+static bool parseHatchReal (const char* theStr, double& theValue)
+{
+  char* anEndPtr = nullptr;
+  const double aValue = strtod (theStr, &anEndPtr);
+  if (anEndPtr == theStr || *anEndPtr != '\0')
+    return false;
+
+  theValue = aValue;
+  return true;
+}
+
+//=======================================================================
+//function : VIsoHatch
+//purpose  : Displays hatch pattern filling of shape faces
+//=======================================================================
+static int VIsoHatch(Draw_Interpretor& theDI,
+                     Standard_Integer  theArgNum,
+                     const char**      theArgs)
+{
+  const Handle(AIS_InteractiveContext)& aCtx = ViewerTest::GetAISContext();
+  if (aCtx.IsNull())
+  {
+    theDI << "Error: no active viewer";
+    return 1;
+  }
+
+  const char*  aShapeName = nullptr;
+  TopoDS_Shape aShape;
+  StdPrs_HatchPattern aPattern;
+  Standard_Integer isIgnoreBounds = -1;
+  Standard_Integer isRescaleParams = -1;
+  Standard_Integer isIsoOnTriangulation = -1;
+  Standard_Real    aScale = 1.0;
+
+  ViewerTest_AutoUpdater anUpdateTool(aCtx, ViewerTest::CurrentView());
+  for (Standard_Integer anArgIter = 1; anArgIter < theArgNum; ++anArgIter)
+  {
+    TCollection_AsciiString aParam(theArgs[anArgIter]);
+    aParam.LowerCase();
+    if (anUpdateTool.parseRedrawMode(theArgs[anArgIter]))
+    {
+      //
+    }
+    else if (aParam == "-pattern")
+    {
+      double anAngleDeg = 0.0;
+      if (++anArgIter >= theArgNum || !parseHatchReal(theArgs[anArgIter], anAngleDeg))
+      {
+        theDI << "Syntax error: wrong angle value for -pattern";
+        return 1;
+      }
+      aPattern.push_back(StdPrs_HatchLine());
+      aPattern.back().Angle = anAngleDeg * M_PI / 180.0;
+    }
+    else if (aParam == "-basepoint"
+          || aParam == "-offset")
+    {
+      if (anArgIter + 2 >= theArgNum)
+      {
+        theDI << "Syntax error: wrong number of values for " << aParam;
+        return 1;
+      }
+      else if (aPattern.empty())
+      {
+        theDI << "Syntax error: " << aParam << " specified before -pattern";
+        return 1;
+      }
+      double aUVal = 0.0;
+      double aVVal = 0.0;
+      if (!parseHatchReal(theArgs[++anArgIter], aUVal)
+       || !parseHatchReal(theArgs[++anArgIter], aVVal))
+      {
+        theDI << "Syntax error: wrong number values for " << aParam;
+        return 1;
+      }
+      if (aParam == "-basepoint")
+      {
+        aPattern.back().BasePoint.SetValues(aUVal, aVVal);
+      }
+      else
+      {
+        aPattern.back().Offset.SetValues(aUVal, aVVal);
+        const Graphic3d_Vec2d aMainDir = aPattern.back().MainDirection();
+        const double anOffsetMod = aPattern.back().Offset.Modulus();
+        if (anOffsetMod <= Precision::Confusion())
+          Message::SendWarning() << "visohatch: offset vector has zero length - pattern lines will coincide";
+        else if (Abs (aUVal * aMainDir.y() - aVVal * aMainDir.x()) / anOffsetMod <= Precision::Angular())
+          Message::SendWarning() << "visohatch: offset vector is parallel to the pattern line direction - pattern lines will coincide";
+      }
+    }
+    else if (aParam == "-dashes")
+    {
+      if (aPattern.empty())
+      {
+        theDI << "Syntax error: " << aParam << " specified before -pattern";
+        return 1;
+      }
+      for (;;)
+      {
+        double aDashVal = 0.0;
+        if (anArgIter + 1 >= theArgNum || !parseHatchReal(theArgs[anArgIter + 1], aDashVal))
+          break;
+
+        aPattern.back().Dashes.push_back(aDashVal);
+        ++anArgIter;
+      }
+      if (aPattern.back().Dashes.empty())
+      {
+        theDI << "Syntax error: wrong number of values for " << aParam;
+        return 1;
+      }
+    }
+    else if (aParam == "-nobounds")
+    {
+      isIgnoreBounds = Draw::ParseOnOffIterator(theArgNum, theArgs, anArgIter) ? 1 : 0;
+    }
+    else if (aParam == "-rescale")
+    {
+      isRescaleParams = Draw::ParseOnOffIterator(theArgNum, theArgs, anArgIter) ? 1 : 0;
+    }
+    else if (aParam == "-isoontriangulation" || aParam == "-isoontriang")
+    {
+      isIsoOnTriangulation = Draw::ParseOnOffIterator(theArgNum, theArgs, anArgIter) ? 1 : 0;
+    }
+    else if (aParam == "-scale"
+          && anArgIter + 1 < theArgNum
+          && Draw::ParseReal(theArgs[anArgIter + 1], aScale))
+    {
+      ++anArgIter;
+      if (aScale <= 0.0)
+      {
+        theDI << "Syntax error: scale should be positive";
+        return 1;
+      }
+    }
+    else if (aShape.IsNull())
+    {
+      aShapeName = theArgs[anArgIter];
+      aShape     = DBRep::Get(aShapeName);
+      if (aShape.IsNull())
+      {
+        theDI << "Error: shape '" << aShapeName << "' not found";
+        return 1;
+      }
+    }
+    else
+    {
+      theDI << "Syntax error at '" << aParam << "'";
+      return 1;
+    }
+  }
+
+  if (aShape.IsNull())
+  {
+    theDI << "Syntax error: wrong number of arguments";
+    return 1;
+  }
+
+  if (!aPattern.empty() && aScale != 1.0)
+  {
+    for (StdPrs_HatchLine& aLine : aPattern)
+    {
+      aLine.BasePoint = aLine.BasePoint * aScale;
+      aLine.Offset    = aLine.Offset    * aScale;
+      for (double& aDash : aLine.Dashes) 
+        aDash *= aScale;
+    }
+  }
+
+  Handle(AIS_InteractiveObject) aPrs;
+  GetMapOfAIS().Find2(aShapeName, aPrs);
+
+  Handle(AIS_Shape)          aShapePrs     = Handle(AIS_Shape)::DownCast(aPrs);
+  Handle(AIS_ColoredShape)   aShapeColPrs  = Handle(AIS_ColoredShape)::DownCast(aShapePrs);
+  Handle(MyShapeWithNormals) aShapeNormPrs = Handle(MyShapeWithNormals)::DownCast(aShapePrs);
+  if (aShapeNormPrs.IsNull())
+  {
+    aShapeNormPrs = new MyShapeWithNormals(aShape);
+    if (!aShapePrs.IsNull())
+    {
+      aShapeNormPrs->SetAttributes(aShapePrs->Attributes());
+      aShapeNormPrs->SetHilightAttributes(aShapePrs->HilightAttributes());
+      aShapeNormPrs->SetDynamicHilightAttributes(aShapePrs->DynamicHilightAttributes());
+    }
+    if (!aShapeColPrs.IsNull())
+      aShapeNormPrs->ChangeCustomAspectsMap() = aShapeColPrs->CustomAspectsMap();
+
+    aShapePrs = aShapeNormPrs;
+  }
+
+  aShapeNormPrs->SetHatchPattern(aPattern);
+
+  if (isIgnoreBounds != -1)
+    aShapeNormPrs->SetHatchIgnoreBounds(isIgnoreBounds == 1);
+
+  if (isRescaleParams != -1)
+    aShapeNormPrs->SetHatchRescaleParams(isRescaleParams == 1);
+
+  if (isIsoOnTriangulation != -1)
+    aShapeNormPrs->SetIsoOnTriangulation(isIsoOnTriangulation == 1);
+
+  ViewerTest::Display(aShapeName, aShapePrs, false);
   return 0;
 }
 
@@ -8181,6 +8450,23 @@ Alias for vorishape visualizing orientation of faces.
   addCmd("voriedge", VOriShape, /* [voriedge] */ R"(
 Alias for vorishape visualizing orientation of edges.
 )" /* [voriedge] */);
+
+  addCmd("visohatch", VIsoHatch, /* [visohatch] */ R"(
+visohatch shape [-pattern AngleDegrees [-basePoint U V] [-offset U V] [-dashes Val1 Val2 ...]]...
+                [-rescale {0|1}]=1 [-isoOnTriangulation {0|1}]=0 [-nobounds {0|1}]=0
+                [-scale Value]=1.0 [-noupdate|-update]
+Visualizes hatch pattern filling of shape faces.
+ -pattern   angle in degrees of main direction; creates a new hatch line pattern;
+ -basePoint base point (U, V) of the last created hatch line pattern;
+ -offset    offset vector (U, V) between neighbor lines of the last created hatch line pattern;
+ -dashes    dash cycle of the last created hatch line pattern
+            (positive - pen down, negative - pen up, 0 - dot).
+The options -basePoint, -offset and -dashes amend the hatch line pattern last created by -pattern.
+The option -pattern can be repeated to define a multi-line pattern.
+ -nobounds  clamp hatching just by parametric range of faces ignoring their boundaries (trimming curves, holes);
+ -rescale   re-scale pattern parameters from metric-like units to the parametric space;
+ -isoOnTriangulation map hatch to triangulation
+)" /* [visohatch] */);
 
   addCmd("vtolshape", VTolShape, /* [vtolshape] */ R"(
 vtolshape shape [-edges {0|1}]=1 [-vertices {0|1}]=1

@@ -20,10 +20,13 @@
 #include <Standard.hxx>
 #include <Standard_DefineAlloc.hxx>
 
+#include <gp_Lin2d.hxx>
 #include <Hatch_SequenceOfLine.hxx>
 #include <Hatch_LineForm.hxx>
 #include <Standard_Integer.hxx>
-class gp_Lin2d;
+
+#include <vector>
+
 class gp_Dir2d;
 class gp_Pnt2d;
 
@@ -112,6 +115,17 @@ public:
   //! Trims the line at  intersection with  the oriented
   //! segment P1,P2.
   Standard_EXPORT void Trim (const gp_Pnt2d& P1, const gp_Pnt2d& P2, const Standard_Integer Index = 0);
+
+  //! Adds the segment to the buffer to be used for trimming within Intersect().
+  //! Unlike Trim() methods, the segments are buffered and their intersections
+  //! with all added lines are computed at once at Intersect() call
+  //! using BVH for filtering out non-intersecting pairs.
+  Standard_EXPORT void AddBoundarySegment(const gp_Pnt2d& P1, const gp_Pnt2d& P2, const Standard_Integer Index = 0);
+
+  //! Computes intersections of all added lines with all segments
+  //! buffered by AddBoundarySegment(). Gives the same result as
+  //! consequent calls of Trim(P1, P2, Index) for each buffered segment.
+  Standard_EXPORT void Intersect();
   
   //! Returns the total number  of intervals on  all the
   //! lines.
@@ -157,22 +171,30 @@ public:
   //! line  <I>.
   Standard_EXPORT void EndIndex (const Standard_Integer I, const Standard_Integer J, Standard_Integer& Index, Standard_Real& Par2) const;
 
-
-
-
-protected:
-
-
-
-
-
 private:
 
+  //! Buffered trimming segment.
+  struct BndSegment
+  {
+    gp_Lin2d         Line;         //!< supporting line located at the segment start point
+    Standard_Real    Length = 0.0; //!< segment length
+    Standard_Integer Index  = 0;   //!< user-defined index
+  };
 
+  //! Registers intersection between the line of index theLineIdx and the
+  //! trimming line L within the parameter range [Start, End] on L.
+  void intersectLineWithTrim(const Standard_Integer theLineIdx,
+                             const gp_Lin2d& L,
+                             const Standard_Real Start,
+                             const Standard_Real End,
+                             const Standard_Integer Index);
+
+private:
 
   Standard_Real myToler;
   Hatch_SequenceOfLine myLines;
   Standard_Boolean myOrient;
+  std::vector<BndSegment> myBndSegments;
 
 
 };
