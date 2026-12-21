@@ -143,17 +143,72 @@ static Standard_Integer quilt(Draw_Interpretor& , Standard_Integer n, const char
 // mksurface
 //=======================================================================
 
-static Standard_Integer mksurface(Draw_Interpretor& , Standard_Integer n, const char** a)
+static Standard_Integer mksurface(Draw_Interpretor& theDI,
+                                  Standard_Integer theNbArgs,
+                                  const char** theArgVec)
 {
-  if (n < 3) return 1;
+  const char* aResName = nullptr;
+  TopoDS_Face aFace;
+  TCollection_AsciiString aFaceName;
+  Standard_Integer toTrsf = -1;
+  Standard_Integer toCopy = -1;
+  for (Standard_Integer anArgIter = 1; anArgIter < theNbArgs; ++anArgIter)
+  {
+    TCollection_AsciiString anArg(theArgVec[anArgIter]);
+    anArg.LowerCase();
+    if (toTrsf == -1 && (anArg == "-trsf" || anArg == "-notrsf"))
+    {
+      toTrsf = Draw::ParseOnOffNoIterator(theNbArgs, theArgVec, anArgIter) ? 1 : 0;
+    }
+    else if (toCopy == -1 && (anArg == "-copy" || anArg == "-nocopy"))
+    {
+      toCopy = Draw::ParseOnOffNoIterator(theNbArgs, theArgVec, anArgIter) ? 1 : 0;
+    }
+    else if (aResName == nullptr)
+    {
+      aResName = theArgVec[anArgIter];
+    }
+    else if (aFace.IsNull())
+    {
+      TopoDS_Shape aShape = DBRep::Get(theArgVec[anArgIter]);
+      if (aShape.IsNull() || aShape.ShapeType() != TopAbs_FACE)
+      {
+        theDI << "Syntax error: '" << theArgVec[anArgIter] << "' is not a face";
+        return 1;
+      }
+      aFace = TopoDS::Face(aShape);
+      aFaceName = theArgVec[anArgIter];
+    }
+    else
+    {
+      theDI << "Syntax error at '" << theArgVec[anArgIter] << "'";
+      return 1;
+    }
+  }
+  if (aFace.IsNull() || aResName == nullptr)
+  {
+    theDI << "Syntax error: wrong number of arguments";
+    return 1;
+  }
 
-  TopoDS_Shape S = DBRep::Get(a[2],TopAbs_FACE);
-  if (S.IsNull()) return 1;
-  TopLoc_Location L;
-  Handle(Geom_Surface) C = BRep_Tool::Surface(TopoDS::Face(S),L);
+  TopLoc_Location aLoc;
+  Handle(Geom_Surface) aSurf = BRep_Tool::Surface(aFace, aLoc);
+  if (aSurf.IsNull())
+  {
+    theDI << "'" << aFaceName << "' has no surface";
+    return 1;
+  }
 
+  if (!aLoc.IsIdentity() && toTrsf != 0)
+  {
+    aSurf = Handle(Geom_Surface)::DownCast(aSurf->Transformed(aLoc.Transformation()));
+  }
+  else if (toCopy != 0)
+  {
+    aSurf = Handle(Geom_Surface)::DownCast(aSurf->Copy());
+  }
 
-  DrawTrSurf::Set(a[1],C->Transformed(L.Transformation()));
+  DrawTrSurf::Set(aResName, aSurf);
   return 0;
 }
 
@@ -791,10 +846,13 @@ void  BRepTest::SurfaceCommands(Draw_Interpretor& theCommands)
   theCommands.Add("quilt",
 		  "quilt compoundname shape1 edgeshape2  edgeshape1... shape2  edgeshape3 edgeshape1or2 ... shape3 ...",
 		  __FILE__,quilt,g);
-  
-  theCommands.Add("mksurface",
-		  "mksurface surfacename facename",
-		  __FILE__,mksurface,g);
+
+  theCommands.Add("mksurface", R"(
+mksurface surfacename facename [-trsf {0|1}]=1 [-copy {0|1}]=1
+Creates a 3d surface from a face.
+ -trsf apply face location;
+ -copy make a copy of the surface.
+)",  __FILE__, mksurface, g);
 
   theCommands.Add("mkplane",
 		  "mkplane facename wirename [OnlyPlane 0/1]",

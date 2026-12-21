@@ -394,35 +394,95 @@ Standard_IMPORT Draw_Color DrawTrSurf_CurveColor(const Draw_Color col);
 Standard_IMPORT void DBRep_WriteColorOrientation ();
 Standard_IMPORT Draw_Color DBRep_ColorOrientation (const TopAbs_Orientation Or);
 
-static Standard_Integer mkcurve(Draw_Interpretor& di, Standard_Integer n, const char** a)
+static Standard_Integer mkcurve(Draw_Interpretor& theDI,
+                                Standard_Integer theNbArgs,
+                                const char** theArgVec)
 {
-  if (n < 3) return 1;
+  const Standard_Boolean toDispOrientation = strcmp(theArgVec[0], "mkoricurve") == 0;
 
-  Standard_Boolean DispOrientation = !strcmp(a[0],"mkoricurve");
+  const char* aResName = nullptr;
+  TopoDS_Edge anEdge;
+  TCollection_AsciiString anEdgeName;
+  Standard_Integer toTrim = -1;
+  Standard_Integer toTrsf = -1;
+  Standard_Integer toCopy = -1;
+  for (Standard_Integer anArgIter = 1; anArgIter < theNbArgs; ++anArgIter)
+  {
+    TCollection_AsciiString anArg(theArgVec[anArgIter]);
+    anArg.LowerCase();
+    if (toTrim == -1 && (anArg == "-trim" || anArg == "-notrim"))
+    {
+      toTrim = Draw::ParseOnOffNoIterator(theNbArgs, theArgVec, anArgIter) ? 1 : 0;
+    }
+    else if (toTrsf == -1 && (anArg == "-trsf" || anArg == "-notrsf"))
+    {
+      toTrsf = Draw::ParseOnOffNoIterator(theNbArgs, theArgVec, anArgIter) ? 1 : 0;
+    }
+    else if (toCopy == -1 && (anArg == "-copy" || anArg == "-nocopy"))
+    {
+      toCopy = Draw::ParseOnOffNoIterator(theNbArgs, theArgVec, anArgIter) ? 1 : 0;
+    }
+    else if (aResName == nullptr)
+    {
+      aResName = theArgVec[anArgIter];
+    }
+    else if (anEdge.IsNull())
+    {
+      anEdgeName = theArgVec[anArgIter];
+      const TopoDS_Shape aShape = DBRep::Get(theArgVec[anArgIter]);
+      if (aShape.IsNull() || aShape.ShapeType() != TopAbs_EDGE)
+      {
+        theDI << "Syntax error: '" << theArgVec[anArgIter] << "' is not an edge";
+        return 1;
+      }
 
-  TopoDS_Shape S = DBRep::Get(a[2],TopAbs_EDGE);
-  if (S.IsNull()) return 1;
-  TopLoc_Location L;
-  Standard_Real f,l;
-
-  Handle(Geom_Curve) C = BRep_Tool::Curve(TopoDS::Edge(S),L,f,l);
-  if (C.IsNull()) {
-    //std::cout << a[2] << " has no 3d curve" << std::endl;
-    di << a[2] << " has no 3d curve\n";
+      anEdge = TopoDS::Edge(aShape);
+    }
+    else
+    {
+      theDI << "Syntax error at '" << theArgVec[anArgIter] << "'";
+      return 1;
+    }
+  }
+  if (anEdge.IsNull() || aResName == nullptr)
+  {
+    theDI << "Syntax error: wrong number of arguments";
     return 1;
   }
-  C = new Geom_TrimmedCurve(C,f,l);
 
-  Draw_Color col,savecol;
-
-  if ( DispOrientation) {
-    DBRep_WriteColorOrientation ();
-    col = DBRep_ColorOrientation(TopoDS::Edge(S).Orientation());
-    savecol = DrawTrSurf_CurveColor(col);
+  TopLoc_Location aLoc;
+  Standard_Real aFirst = 0.0, aLast = 0.0;
+  Handle(Geom_Curve) aCurve = BRep_Tool::Curve(anEdge, aLoc, aFirst, aLast);
+  if (aCurve.IsNull())
+  {
+    theDI << "'" << anEdgeName << "' has no 3d curve";
+    return 1;
   }
-  DrawTrSurf::Set(a[1],C->Transformed(L.Transformation()));
-  if ( DispOrientation) {
-    DrawTrSurf_CurveColor(savecol);
+
+  if (toTrim != 0)
+  {
+    aCurve = new Geom_TrimmedCurve(aCurve, aFirst, aLast);
+  }
+  if (!aLoc.IsIdentity() && toTrsf != 0)
+  {
+    aCurve = Handle(Geom_Curve)::DownCast(aCurve->Transformed(aLoc.Transformation()));
+  }
+  else if (toCopy != 0)
+  {
+    aCurve = Handle(Geom_Curve)::DownCast(aCurve->Copy());
+  }
+
+  Draw_Color aColorBack;
+  if (toDispOrientation)
+  {
+    DBRep_WriteColorOrientation();
+    const Draw_Color aColor = DBRep_ColorOrientation(anEdge.Orientation());
+    aColorBack = DrawTrSurf_CurveColor(aColor);
+  }
+  DrawTrSurf::Set(aResName, aCurve);
+  if (toDispOrientation)
+  {
+    DrawTrSurf_CurveColor(aColorBack);
   }
 
   return 0;
@@ -453,61 +513,110 @@ static Standard_Integer mkpoint(Draw_Interpretor& ,
 // mk2dcurve
 //=======================================================================
 
-static Standard_Integer mk2dcurve(Draw_Interpretor& di, 
-  Standard_Integer na, const char** a)
+static Standard_Integer mk2dcurve(Draw_Interpretor& theDI,
+                                  Standard_Integer theNbArgs,
+                                  const char** theArgVec)
 {
-  if (na < 3) return 1;
-
-  TopoDS_Shape S;
-  S = DBRep::Get(a[2],TopAbs_EDGE);
-  if (S.IsNull())
-    return 1;
-
-  TopoDS_Edge E = TopoDS::Edge(S);
-
-  TopLoc_Location L;
-  Standard_Real f = 0., l = 0.;
-  Handle(Geom2d_Curve) C;
-  Handle(Geom_Surface) Surf;
-
-  Standard_Boolean hasFace = Standard_False;
-
-  if ( na == 3 ) {
-    // get the first PCurve connected to edge E
-    BRep_Tool::CurveOnSurface(E,C,Surf,L,f,l);
-  }
-  else if ( na == 4 )
+  const char* aResName = nullptr;
+  TopoDS_Edge anEdge;
+  TCollection_AsciiString anEdgeName;
+  TopoDS_Face aFace;
+  TCollection_AsciiString aFaceName;
+  Standard_Integer anIndex = -1;
+  Standard_Integer toTrim = -1;
+  Standard_Integer toCopy = -1;
+  for (Standard_Integer anArgIter = 1; anArgIter < theNbArgs; ++anArgIter)
   {
-    S = DBRep::Get(a[3],TopAbs_FACE);
-    if (S.IsNull())
+    TCollection_AsciiString anArg(theArgVec[anArgIter]);
+    anArg.LowerCase();
+    if (toTrim == -1 && (anArg == "-trim" || anArg == "-notrim"))
     {
-      Standard_Integer ind = Draw::Atoi(a[3]);
-      BRep_Tool::CurveOnSurface(E,C,Surf,L,f,l,ind);
+      toTrim = Draw::ParseOnOffNoIterator(theNbArgs, theArgVec, anArgIter) ? 1 : 0;      
+    }
+    else if (toCopy == -1 && (anArg == "-copy" || anArg == "-nocopy"))
+    {
+      toCopy = Draw::ParseOnOffNoIterator(theNbArgs, theArgVec, anArgIter) ? 1 : 0;
+    }
+    else if (aResName == nullptr)
+    {
+      aResName = theArgVec[anArgIter];
+    }
+    else if (anEdge.IsNull())
+    {
+      const TopoDS_Shape aShape = DBRep::Get(theArgVec[anArgIter]);
+      if (aShape.IsNull() || aShape.ShapeType() != TopAbs_EDGE)
+      {
+        theDI << "Syntax error: '" << theArgVec[anArgIter] << "' is not an edge";
+        return 1;
+      }
+      anEdgeName = theArgVec[anArgIter];
+      anEdge = TopoDS::Edge(aShape);
+    }
+    else if (aFace.IsNull() && anIndex == -1)
+    {
+      if (Draw::ParseInteger(theArgVec[anArgIter], anIndex))
+      {
+        continue;
+      }
+
+      const TopoDS_Shape aShape = DBRep::Get(theArgVec[anArgIter]);
+      if (aShape.IsNull() || aShape.ShapeType() != TopAbs_FACE)
+      {
+        theDI << "Syntax error: '" << theArgVec[anArgIter] << "' is not a face";
+        return 1;
+      }
+      aFaceName = theArgVec[anArgIter];
+      aFace = TopoDS::Face(aShape);
     }
     else
     {
-      hasFace = Standard_True;
-      TopoDS_Face F = TopoDS::Face(S);
-      C = BRep_Tool::CurveOnSurface(E,F,f,l);
+      theDI << "Syntax error at '" << theArgVec[anArgIter] << "'";
+      return 1;
     }
   }
-
-  if (C.IsNull()) {
-    //std::cout << a[2] << " has no 2d curve"; if (na == 4) std::cout << " on " << a[3];
-    //std::cout << std::endl;
-    di << a[2] << " has no 2d curve";
-    
-    if (hasFace)
-    {
-      di << " on " << a[3];
-    }
-
-    di << "\n";
+  if (anEdge.IsNull() || aResName == nullptr)
+  {
+    theDI << "Syntax error: wrong number of arguments";
     return 1;
   }
-  C = new Geom2d_TrimmedCurve(C,f,l);
-  DrawTrSurf::Set(a[1],C);
 
+  Handle(Geom2d_Curve) aCurve;
+  Handle(Geom_Surface) aSurf;
+  TopLoc_Location aLoc;
+  Standard_Real aFirst = 0.0, aLast = 0.0;
+  if (!aFace.IsNull())
+  {
+    aCurve = BRep_Tool::CurveOnSurface(anEdge, aFace, aFirst, aLast);
+  }
+  else if (anIndex != -1)
+  {
+    BRep_Tool::CurveOnSurface(anEdge, aCurve, aSurf, aLoc, aFirst, aLast, anIndex);
+  }
+  else
+  {
+    BRep_Tool::CurveOnSurface(anEdge, aCurve, aSurf, aLoc, aFirst, aLast);
+  }
+
+  if (aCurve.IsNull())
+  {
+    theDI << anEdgeName << " has no 2d curve";
+    if (!aFace.IsNull())
+    {
+      theDI << " on " << aFaceName;
+    }
+    return 1;
+  }
+
+  if (toTrim != 0)
+  {
+    aCurve = new Geom2d_TrimmedCurve(aCurve, aFirst, aLast);
+  }
+  else if (toCopy != 0)
+  {
+    aCurve = Handle(Geom2d_Curve)::DownCast(aCurve->Copy());
+  }
+
+  DrawTrSurf::Set(aResName, aCurve);
   return 0;
 }
 
@@ -1967,18 +2076,28 @@ void  BRepTest::CurveCommands(Draw_Interpretor& theCommands)
     "mkedge edge curve [surface] [pfirst plast] [vfirst [pfirst] vlast [plast]] ",__FILE__,
     mkedge,g);
 
-  theCommands.Add("mkcurve",
-    "mkcurve curve edge",__FILE__,
-    mkcurve,g);
+  theCommands.Add("mkcurve", R"(
+mkcurve curve edge [-trim {0|1}]=1 [-trsf {0|1}]=1 [-copy {0|1}]=1
+Creates a 3d curve from an edge.
+ -trim create a trimmed curve by edge range;
+ -trsf apply edge location;
+ -copy make a copy of the curve.
+)",  __FILE__, mkcurve, g);
 
-  theCommands.Add("mkoricurve",
-    "mkoricurve curve edge: \n  the curve is colored according to the orientation of the edge",
-    __FILE__,
-    mkcurve,g);
+  theCommands.Add("mkoricurve", R"(
+mkoricurve curve edge [-trim {0|1}]=1 [-trsf {0|1}]=1 [-copy {0|1}]=1
+Creates a 3d curve from an edge colored according to the orientation of edge.
+ -trim create a trimmed curve by edge range;
+ -trsf apply edge location;
+ -copy make a copy of the curve.
+)",  __FILE__, mkcurve, g);
 
-  theCommands.Add("mk2dcurve",
-    "mk2dcurve curve edge [face OR index]",__FILE__,
-    mk2dcurve,g);
+  theCommands.Add("mk2dcurve", R"(
+mk2dcurve curve edge [face OR index] [-trim {0|1}]=1 [-copy {0|1}]=1
+Creates a 2d curve from an edge.
+ -trim create a trimmed curve by edge range;
+ -copy make a copy of the curve.
+)",  __FILE__, mk2dcurve, g);
 
   theCommands.Add("mkpoint",
     "mkpoint point vertex",__FILE__,

@@ -43,13 +43,13 @@ foreach bf [explode b f] {
   foreach e [explode mf e] {
     periodictwins twins $e
     checknbshapes twins -edge 2 -m "Periodic twins" -t
-    mkcurve c_$e $e
+    mkcurve c_$e $e -trim
     if {![regexp {Basis curve :\n([^ \n]*)} [dump c_$e] full e_type]} {
       puts "Error: Unable to get the type"
     }
 
     foreach t [explode twins e] {
-      mkcurve c_$t $t
+      mkcurve c_$t $t -trim
       if {![regexp {Basis curve :\n([^ \n]*)} [dump c_$t] full t_type]} {
         puts "Error: Unable to get the type"
       }
