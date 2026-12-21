@@ -64,6 +64,7 @@ wl_surface_listener Wayland_Window::getSurfaceListener()
     aThis->performBufferResize(aThis->myLogicalSize.x(), aThis->myLogicalSize.y());
   };
 
+#if defined(WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION)
   // 6+ (WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION+)
   // this is more straightforward interface to get scale than tracking wl_output,
   // but it was introduced recently
@@ -77,7 +78,9 @@ wl_surface_listener Wayland_Window::getSurfaceListener()
     if (aThis->myDevicePixelRatio == aNewScale)
       return;
   };
+#endif
 
+#if defined(WL_SURFACE_PREFERRED_BUFFER_TRANSFORM_SINCE_VERSION)
   aList.preferred_buffer_transform = [](void* theData, wl_surface* theSurface, uint32_t theTransform)
   {
     Wayland_Window* aThis = (Wayland_Window*)theData;
@@ -86,6 +89,7 @@ wl_surface_listener Wayland_Window::getSurfaceListener()
 
     (void)theTransform;
   };
+#endif
 
   return aList;
 }
@@ -275,8 +279,10 @@ wl_pointer_listener Wayland_Window::getPointerListener()
     Aspect_WindowInputListener* aViewList = aThis->GetListener();
     if (aViewList == nullptr || !aThis->myIsPointerIn || theAxis != WL_POINTER_AXIS_VERTICAL_SCROLL)
       return;
-    else if (wl_seat_get_version(aThis->myDisplay->GetWlSeat()) >= WL_POINTER_AXIS_VALUE120_SINCE_VERSION)
+#if defined(WL_POINTER_AXIS_VALUE120_SINCE_VERSION)
+    if (wl_seat_get_version(aThis->myDisplay->GetWlSeat()) >= WL_POINTER_AXIS_VALUE120_SINCE_VERSION)
       return; // duplicated by axis_value120
+#endif
 
     const double aDeltaF = wl_fixed_to_double(theValue) / -15.0;
     if (aViewList->UpdateMouseScroll(Aspect_ScrollDelta(aViewList->LastMousePosition(), aDeltaF, aThis->myKeyModifiers)))
@@ -289,6 +295,7 @@ wl_pointer_listener Wayland_Window::getPointerListener()
   aList.axis_stop = [](void* , wl_pointer* , uint32_t , uint32_t ) {};
   aList.axis_discrete = [](void* , wl_pointer* , uint32_t , int32_t ) {};
 
+#if defined(WL_POINTER_AXIS_VALUE120_SINCE_VERSION)
   // 8+ (WL_POINTER_AXIS_VALUE120_SINCE_VERSION+)
   aList.axis_value120 = [](void* theData, wl_pointer* , uint32_t theAxis, int32_t theValue120)
   {
@@ -301,8 +308,11 @@ wl_pointer_listener Wayland_Window::getPointerListener()
     if (aViewList->UpdateMouseScroll(Aspect_ScrollDelta(aViewList->LastMousePosition(), aDeltaF, aViewList->LastMouseFlags())))
       aViewList->ProcessInput();
   };
+#endif
 
+#if defined(WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION)
   aList.axis_relative_direction = [](void* , wl_pointer* , uint32_t , uint32_t ) {};
+#endif
   return aList;
 }
 
