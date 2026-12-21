@@ -46,9 +46,19 @@ public:
                                             const Handle(Graphic3d_Aspects)& theAspects);
 
   //! Return sprite.
-  Standard_EXPORT const Handle(OpenGl_PointSprite)& Sprite (const Handle(OpenGl_Context)& theCtx,
-                                                            const Handle(Graphic3d_Aspects)& theAspects,
-                                                            bool theIsAlphaSprite);
+  const Handle(OpenGl_PointSprite)& Sprite(const Handle(OpenGl_Context)& theCtx,
+                                           const Handle(Graphic3d_Aspects)& theAspects,
+                                           bool theIsAlphaSprite)
+  {
+    bool aDummy = false;
+    return Sprite(theCtx, theAspects, theIsAlphaSprite, aDummy);
+  }
+
+  //! Return sprite.
+  Standard_EXPORT const Handle(OpenGl_PointSprite)& Sprite(const Handle(OpenGl_Context)& theCtx,
+                                                           const Handle(Graphic3d_Aspects)& theAspects,
+                                                           bool theIsAlphaSprite,
+                                                           bool& theIsUpdated);
 
   //! Update texture resource up-to-date state.
   Standard_EXPORT void UpdateRediness (const Handle(Graphic3d_Aspects)& theAspect);
@@ -71,6 +81,7 @@ private:
                           Aspect_TypeOfMarker theType,
                           Standard_ShortReal theScale,
                           const Graphic3d_Vec4& theColor,
+                          Standard_ShortReal theResRatio,
                           TCollection_AsciiString& theKey,
                           TCollection_AsciiString& theKeyA);
 
@@ -78,8 +89,9 @@ private:
 
   Handle(OpenGl_PointSprite) mySprite;
   Handle(OpenGl_PointSprite) mySpriteA;
-  Standard_ShortReal myMarkerSize;
-  Standard_Boolean myIsSpriteReady;
+  Standard_ShortReal myMarkerSize = 1.0f;
+  Standard_ShortReal mySpriteResRatio = 1.0f;
+  Standard_Boolean   myIsSpriteReady = false;
 
 };
 

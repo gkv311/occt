@@ -33,6 +33,9 @@ enum Aspect_TypeOfMarker
   Aspect_TOM_RING2,       //!< a medium ring
   Aspect_TOM_RING3,       //!< a small  ring
   Aspect_TOM_BALL,        //!< a ball with 1 color and different saturations
+  Aspect_TOM_O_DISK,      //!< filled circle
+  Aspect_TOM_SQUARE,      //!< square outline
+  Aspect_TOM_DIAMOND,     //!< diamond outline
   Aspect_TOM_USERDEFINED  //!< defined by Users (custom image)
 };
 

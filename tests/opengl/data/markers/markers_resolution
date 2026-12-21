@@ -1,0 +1,73 @@
+puts {
+# =============================================================================
+# Markers rendering at scaled rendering resolution (DPI)
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+
+# reflects Aspect_TypeOfMarker enumeration
+set aMarkerTypeNames {
+  Aspect_TOM_POINT
+  Aspect_TOM_PLUS
+  Aspect_TOM_STAR
+  Aspect_TOM_X
+  Aspect_TOM_O
+  Aspect_TOM_O_POINT
+  Aspect_TOM_O_PLUS
+  Aspect_TOM_O_STAR
+  Aspect_TOM_O_X
+  Aspect_TOM_RING1
+  Aspect_TOM_RING2
+  Aspect_TOM_RING3
+  Aspect_TOM_BALL
+  Aspect_TOM_SQUARE
+  Aspect_TOM_DIAMOND
+  Aspect_TOM_CIRCLE
+}
+
+set aFontFile ""
+catch { set aFontFile [locate_data_file DejaVuSans.ttf] }
+set aLabelFont "Arial"
+if { "$aFontFile" != "" } {
+  vfont add "$aFontFile" SansFont
+  set aLabelFont "SansFont"
+}
+
+# larger window to fit markers scaled up by resolution ratio
+vinit View1 -width 800 -height 1000
+vrenderparams -resolution 72
+
+puts "Draw box in advance which should fit all our markers"
+box b -8 -9 0 14 17 2
+vbottom
+vdisplay -noupdate -dispmode 0 b
+vfit
+vremove -noupdate b
+
+puts "Draw markers of different type and size"
+for { set aMarkerType 0 } { $aMarkerType <= 15 } { incr aMarkerType } {
+  set aRow [expr $aMarkerType - 8]
+  set aCol 5
+  set aName [lindex $aMarkerTypeNames $aMarkerType]
+  vdrawtext "$aName" "$aName" -pos 0 [expr $aRow + 0.5] 0 -color 7FFFFF -halign center -valign center -angle 000 -zoom 0 -height 12 -aspect bold -font $aLabelFont -noupdate
+  vdisplay -top -noupdate "$aName"
+  for { set aMarkerScale 1.0 } { $aMarkerScale <= 7 } { set aMarkerScale [expr $aMarkerScale + 0.5] } {
+    vmarkerstest m${aMarkerType}_${aCol} $aCol $aRow 0 MarkerType=$aMarkerType Scale=$aMarkerScale PointsOnSide=1
+    set aCol [expr $aCol - 1]
+  }
+}
+puts "All markers have been displayed"
+
+# scale factor 100%
+vrenderparams -resolution 72
+vdump $imagedir/${casename}_72.png
+
+# scale factor 200%
+vrenderparams -resolution 144
+vdump $imagedir/${casename}_144.png
+
+# dump marker bitmaps generated on CPU side into image files (works without viewer)
+vmarkerstest markers_extract 0 0 0 -dump $imagedir/${casename}_sheet_r1.png
+vmarkerstest markers_extract 0 0 0 -dump $imagedir/${casename}_sheet_r2.png -ratio 2
+vmarkerstest markers_extract 0 0 0 -dump $imagedir/${casename}_sheet_r2_aa.png -ratio 2 -aa 1

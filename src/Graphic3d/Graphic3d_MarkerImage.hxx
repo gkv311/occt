@@ -30,10 +30,12 @@ class Graphic3d_MarkerImage : public Standard_Transient
   DEFINE_STANDARD_RTTIEXT(Graphic3d_MarkerImage, Standard_Transient)
 public:
 
-  //! Returns a marker image for the marker of the specified type, scale and color.
+  //! Returns a marker image for the marker of the specified type, scale, color and resolution ratio.
   Standard_EXPORT static Handle(Graphic3d_MarkerImage) StandardMarker (const Aspect_TypeOfMarker theMarkerType,
                                                                        const Standard_ShortReal  theScale,
-                                                                       const Graphic3d_Vec4& theColor);
+                                                                       const Graphic3d_Vec4& theColor,
+                                                                       const Standard_ShortReal  theResolutionRatio = 1.0f,
+                                                                       const Standard_Boolean    theIsAntialiased   = false);
 
 public:
 
