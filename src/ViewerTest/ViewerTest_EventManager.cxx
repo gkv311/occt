@@ -309,10 +309,30 @@ void ViewerTest_EventManager::AddTouchPoint(Standard_Size theId,
 //==============================================================================
 void ViewerTest_EventManager::ProcessExpose()
 {
-  if (!myView.IsNull())
+  if (myView.IsNull())
+    return;
+
+#if defined(HAVE_WAYLAND)
+  if (myHasPendingResize)
   {
-    FlushViewEvents (myCtx, myView, true);
+    myHasPendingResize = false;
+
+    Handle(V3d_View) aParent = !myView->IsSubview()
+                              ? myView
+                              : myView->ParentView();
+    aParent->Window()->DoResize();
+    aParent->MustBeResized();
+    aParent->Invalidate();
+    for (const Handle(V3d_View)& aChildIter : aParent->Subviews())
+    {
+      aChildIter->Window()->DoResize();
+      aChildIter->MustBeResized();
+      aChildIter->Invalidate();
+    }
   }
+#endif
+
+  FlushViewEvents (myCtx, myView, true);
 }
 
 //==============================================================================
@@ -380,6 +400,15 @@ void ViewerTest_EventManager::ProcessConfigure (bool theIsResized)
   Handle(V3d_View) aParent = !myView->IsSubview()
                             ? myView
                             : myView->ParentView();
+#if defined(HAVE_WAYLAND)
+  if (dynamic_cast<Wayland_Window*>(aParent->Window().get()) != nullptr)
+  {
+    // postpone resize to ProcessExpose() to avoid slow-motion resize effect
+    myHasPendingResize = true;
+    return;
+  }
+#endif
+
   aParent->Window()->DoResize();
   aParent->MustBeResized();
   aParent->Invalidate();
@@ -389,11 +418,6 @@ void ViewerTest_EventManager::ProcessConfigure (bool theIsResized)
     aChildIter->MustBeResized();
     aChildIter->Invalidate();
   }
-
-#if defined(HAVE_WAYLAND)
-  if (dynamic_cast<Wayland_Window*>(aParent->Window().get()) != nullptr)
-    return;
-#endif
 
   FlushViewEvents (myCtx, myView, true);
 }

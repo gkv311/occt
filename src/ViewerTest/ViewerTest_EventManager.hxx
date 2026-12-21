@@ -182,6 +182,8 @@ private:
 #if defined(__EMSCRIPTEN__)
   //! Callback flushing events and redrawing the WebGL canvas.
   static void onWasmRedrawView (void* );
+#elif defined(HAVE_WAYLAND)
+  bool myHasPendingResize = false;
 #endif
 
 private:

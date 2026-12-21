@@ -2477,6 +2477,9 @@ int ViewerMainLoop (Standard_Integer theNbArgs, const char** theArgVec)
     return 0;
 
   Display* aDisplay = (Display* )GetDisplayConnection()->GetDisplayAspect();
+  if (!toPick && XPending(aDisplay) <= 0)
+    return 0; // nothing queued - prevent blocking Tcl event loop on XNextEvent()
+
   XNextEvent (aDisplay, &aReport);
 
   // Handle event for the chosen display connection
@@ -2521,23 +2524,26 @@ int ViewerMainLoop (Standard_Integer theNbArgs, const char** theArgVec)
 #endif
 }
 
+//! Find display connection from low-level display.
+static Handle(Aspect_DisplayConnection) findDispConn(ClientData theDispX2)
+{
+  for (NCollection_DoubleMap<TCollection_AsciiString, Handle(Graphic3d_GraphicDriver)>::Iterator
+       aDriverIter(ViewerTest_myDrivers); aDriverIter.More(); aDriverIter.Next())
+  {
+    const Handle(Aspect_DisplayConnection)& aDispConnTmp = aDriverIter.Key2()->GetDisplayConnection();
+    if (aDispConnTmp->GetDisplayAspect() == (Aspect_XDisplay*)theDispX2)
+      return aDispConnTmp;
+  }
+  return Handle(Aspect_DisplayConnection)();
+}
+
 //==============================================================================
 //function : VProcessEvents
 //purpose  : manage the event in the Viewer window (see Tcl_CreateFileHandler())
 //==============================================================================
 static void VProcessEvents (ClientData theDispX, int)
 {
-  Handle(Aspect_DisplayConnection) aDispConn;
-  for (NCollection_DoubleMap<TCollection_AsciiString, Handle(Graphic3d_GraphicDriver)>::Iterator
-       aDriverIter (ViewerTest_myDrivers); aDriverIter.More(); aDriverIter.Next())
-  {
-    const Handle(Aspect_DisplayConnection)& aDispConnTmp = aDriverIter.Key2()->GetDisplayConnection();
-    if (aDispConnTmp->GetDisplayAspect() == (Aspect_XDisplay*)theDispX)
-    {
-      aDispConn = aDispConnTmp;
-      break;
-    }
-  }
+  const Handle(Aspect_DisplayConnection) aDispConn = findDispConn(theDispX);
   if (aDispConn.IsNull())
   {
     Message::SendFail ("Error: ViewerTest is unable processing messages for unknown X Display");
@@ -2599,14 +2605,15 @@ static void VProcessEvents (ClientData theDispX, int)
     // it is possible that new events will arrive to queue before the end of this callback
     // so that either this callback should go into an infinite loop (blocking processing of other events)
     // or to keep unprocessed events till the next queue update (which can arrive not soon).
-    // Sending a dummy event in this case is a simple workaround (still, it is possible that new event will be queued in-between).
+    // Added Tcl timer in this case is a simple workaround.
     if (aNbRemain != 0)
     {
-      XEvent aDummyEvent = {};
-      aDummyEvent.type = ClientMessage;
-      aDummyEvent.xclient.format = 32;
-      XSendEvent (aDispX, InputFocus, False, 0, &aDummyEvent);
-      XFlush (aDispX);
+      Tcl_CreateTimerHandler(0, [](ClientData theDispX3) -> void
+      {
+        // the view (and its display connection) could be closed since the timer has been created
+        if (findDispConn(theDispX3))
+          VProcessEvents(theDispX3, 0);
+      }, theDispX);
     }
   }
 #endif
