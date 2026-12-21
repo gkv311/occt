@@ -1,0 +1,34 @@
+puts {
+# =============================================================================
+# vorishape - display B-Spline knots of curves
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+
+# B-Spline curve edge
+bsplinecurve c1 3 2 -1.0 4 1.0 4 0 0 0 1 2 10 0 1 4 6 0 1 10 0 0 1
+mkedge e1 c1
+
+# Bezier curve edge
+beziercurve c2 4 0 0 10 5 15 10 10 0 15 0 0 20
+mkedge e2 c2
+
+# B-Spline surface face
+bsplinesurf s1 2 4 0.0 3 0.34 1 0.67 1 1.0 3 1 2 0.0 2 1.0 2 10 0 0 1 6 0 0 1 4 0 0 1 2 0 0 1 0 0 0 1 10 5 0 1 6 5 0 1 4 5 0 1 1.5 9 0 1 0 5 0 1
+mkface f1 s1
+
+compound e1 e2 f1 c
+
+vclear
+vinit View1
+vorishape c -poles 1 -knots 0 -edges 0 -faces 0
+vsetdispmode c 0
+vfit
+vdump ${imagedir}/${casename}_poles.png
+
+vorishape c -poles 1 -knots 1 -edges 0 -faces 0
+vfit
+vdump ${imagedir}/${casename}_knots.png
+
+puts "TEST COMPLETED"
