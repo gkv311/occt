@@ -149,7 +149,8 @@ void OpenGl_AspectsSprite::UpdateRediness (const Handle(Graphic3d_Aspects)& theA
 {
   // update sprite resource bindings
   TCollection_AsciiString aSpriteKeyNew, aSpriteAKeyNew;
-  spriteKeys (theAspect->MarkerImage(), theAspect->MarkerType(), theAspect->MarkerScale(), theAspect->ColorRGBA(), aSpriteKeyNew, aSpriteAKeyNew);
+  spriteKeys(theAspect->MarkerImage(), theAspect->MarkerType(), theAspect->MarkerScale(), theAspect->ColorRGBA(), mySpriteResRatio,
+             aSpriteKeyNew, aSpriteAKeyNew);
   const TCollection_AsciiString& aSpriteKeyOld  = !mySprite.IsNull()  ? mySprite ->ResourceId() : THE_EMPTY_KEY();
   const TCollection_AsciiString& aSpriteAKeyOld = !mySpriteA.IsNull() ? mySpriteA->ResourceId() : THE_EMPTY_KEY();
   if (aSpriteKeyNew.IsEmpty()  || aSpriteKeyOld  != aSpriteKeyNew
@@ -164,15 +165,23 @@ void OpenGl_AspectsSprite::UpdateRediness (const Handle(Graphic3d_Aspects)& theA
 // function : Sprite
 // purpose  :
 // =======================================================================
-const Handle(OpenGl_PointSprite)& OpenGl_AspectsSprite::Sprite (const Handle(OpenGl_Context)& theCtx,
-                                                                const Handle(Graphic3d_Aspects)& theAspects,
-                                                                bool theIsAlphaSprite)
+const Handle(OpenGl_PointSprite)& OpenGl_AspectsSprite::Sprite(const Handle(OpenGl_Context)& theCtx,
+                                                               const Handle(Graphic3d_Aspects)& theAspects,
+                                                               bool theIsAlphaSprite,
+                                                               bool& theIsUpdated)
 {
-  if (!myIsSpriteReady)
+  // note that using different resolution in different Views in same Viewer
+  // will lead to re-configuring of sprite aspects;
+  // alternative approach could be using sprite with the maximum resolution
+  // across all Views and dynamically adjusting only marker size
+  if (!myIsSpriteReady || mySpriteResRatio != theCtx->ResolutionRatio())
   {
+    theIsUpdated = true;
     build (theCtx, theAspects->MarkerImage(), theAspects->MarkerType(), theAspects->MarkerScale(), theAspects->ColorRGBA(), myMarkerSize);
     myIsSpriteReady = true;
+    mySpriteResRatio = theCtx->ResolutionRatio();
   }
+
   return theIsAlphaSprite && !mySpriteA.IsNull() && mySpriteA->IsValid()
        ? mySpriteA
        : mySprite;
@@ -191,7 +200,7 @@ void OpenGl_AspectsSprite::build (const Handle(OpenGl_Context)& theCtx,
 {
   // generate key for shared resource
   TCollection_AsciiString aNewKey, aNewKeyA;
-  spriteKeys (theMarkerImage, theType, theScale, theColor, aNewKey, aNewKeyA);
+  spriteKeys(theMarkerImage, theType, theScale, theColor, theCtx->ResolutionRatio(), aNewKey, aNewKeyA);
 
   const TCollection_AsciiString& aSpriteKeyOld  = !mySprite.IsNull()  ? mySprite ->ResourceId() : THE_EMPTY_KEY();
   const TCollection_AsciiString& aSpriteAKeyOld = !mySpriteA.IsNull() ? mySpriteA->ResourceId() : THE_EMPTY_KEY();
@@ -248,6 +257,7 @@ void OpenGl_AspectsSprite::build (const Handle(OpenGl_Context)& theCtx,
    || (theType == Aspect_TOM_USERDEFINED && theMarkerImage.IsNull()))
   {
     // nothing to do - just simple point
+    theMarkerSize = theScale * theCtx->ResolutionRatio();
     return;
   }
 
@@ -294,7 +304,7 @@ void OpenGl_AspectsSprite::build (const Handle(OpenGl_Context)& theCtx,
 
   Handle(Graphic3d_MarkerImage) aNewMarkerImage = theType == Aspect_TOM_USERDEFINED && !theMarkerImage.IsNull()
                                                 ? theMarkerImage
-                                                : Graphic3d_MarkerImage::StandardMarker (theType, theScale, theColor);
+                                                : Graphic3d_MarkerImage::StandardMarker (theType, theScale, theColor, theCtx->ResolutionRatio());
   if (aNewMarkerImage.IsNull())
   {
     return;
@@ -386,6 +396,7 @@ void OpenGl_AspectsSprite::spriteKeys (const Handle(Graphic3d_MarkerImage)& theM
                                        Aspect_TypeOfMarker theType,
                                        Standard_ShortReal theScale,
                                        const Graphic3d_Vec4& theColor,
+                                       Standard_ShortReal theResRatio,
                                        TCollection_AsciiString& theKey,
                                        TCollection_AsciiString& theKeyA)
 {
@@ -402,8 +413,12 @@ void OpenGl_AspectsSprite::spriteKeys (const Handle(Graphic3d_MarkerImage)& theM
         && theType != Aspect_TOM_EMPTY)
   {
     // predefined markers are defined with 0.5 step
-    const Standard_Integer aScale = Standard_Integer(theScale * 10.0f + 0.5f);
-    theKey  = TCollection_AsciiString ("OpenGl_AspectMarker") + theType + "_" + aScale;
+    const int aScale    = int(theScale * 10.0f + 0.5f);
+    const int aResRatio = int(theResRatio * 100.0f + 0.5f);
+
+    char aBuff[64];
+    Snprintf(aBuff, "OpenGl_AspectMarker%d_%d_%d", int(theType), aScale, aResRatio);
+    theKey  = TCollection_AsciiString(aBuff);
     theKeyA = theKey + "A";
     if (theType == Aspect_TOM_BALL)
     {

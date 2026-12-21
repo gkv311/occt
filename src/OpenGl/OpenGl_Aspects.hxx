@@ -47,8 +47,12 @@ public:
   const Handle(OpenGl_TextureSet)& TextureSet (const Handle(OpenGl_Context)& theCtx,
                                                bool theToHighlight = false) const
   {
-    const Handle(OpenGl_PointSprite)& aSprite  = myResSprite.Sprite (theCtx, myAspect, false);
-    const Handle(OpenGl_PointSprite)& aSpriteA = myResSprite.Sprite (theCtx, myAspect, true);
+    bool isUpdated = false;
+    const Handle(OpenGl_PointSprite)& aSprite  = myResSprite.Sprite(theCtx, myAspect, false, isUpdated);
+    const Handle(OpenGl_PointSprite)& aSpriteA = myResSprite.Sprite(theCtx, myAspect, true);
+    if (isUpdated)
+      myResTextureSet.Invalidate();
+
     return myResTextureSet.TextureSet (theCtx, myAspect, aSprite, aSpriteA, theToHighlight);
   }
 

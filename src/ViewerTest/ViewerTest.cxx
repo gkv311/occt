@@ -254,6 +254,10 @@ Standard_Boolean ViewerTest::ParseMarkerType (Standard_CString theArg,
   {
     theType = Aspect_TOM_O;
   }
+  else if (aTypeStr == "disk")
+  {
+    theType = Aspect_TOM_O_DISK;
+  }
   else if (aTypeStr == "pointincircle")
   {
     theType = Aspect_TOM_O_POINT;
@@ -287,6 +291,14 @@ Standard_Boolean ViewerTest::ParseMarkerType (Standard_CString theArg,
   else if (aTypeStr == "ball")
   {
     theType = Aspect_TOM_BALL;
+  }
+  else if (aTypeStr == "square")
+  {
+    theType = Aspect_TOM_SQUARE;
+  }
+  else if (aTypeStr == "diamond")
+  {
+    theType = Aspect_TOM_DIAMOND;
   }
   else if (aTypeStr.IsIntegerValue())
   {
@@ -6980,7 +6992,8 @@ vaspects [-noupdate|-update] [name1 [name2 [...]] | -defaults] [-subshapes subna
          [-width LineWidth] [-unsetWidth]
          [-lineType {solid|dash|dot|dotDash|0xHexPattern} [-stippleFactor factor]]
            [-unsetLineType]
-         [-markerType {.|+|x|O|xcircle|pointcircle|ring1|ring2|ring3|ball|ImagePath}]
+         [-markerType {.|+|x|O|xcircle|pointcircle|ring1|ring2|ring3
+                        |ball|disk|diamond|square|ImagePath}]
            [-unsetMarkerType]
          [-markerSize Scale] [-unsetMarkerSize]
          [-freeBoundary {0|1}]
