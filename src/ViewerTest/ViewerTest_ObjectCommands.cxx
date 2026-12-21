@@ -22,6 +22,8 @@
 #include <Draw_Interpretor.hxx>
 #include <Draw.hxx>
 #include <Draw_Appli.hxx>
+#include <DrawTrSurf_Curve.hxx>
+#include <DrawTrSurf_Surface.hxx>
 #include <DBRep.hxx>
 #include <DBRep_DrawableShape.hxx>
 
@@ -124,6 +126,15 @@
 #include <StdPrs_ShadedShape.hxx>
 #include <StdPrs_WFShape.hxx>
 #include <TopoDS_Wire.hxx>
+
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <Prs3d_LineAspect.hxx>
+#include <TColgp_HSequenceOfPnt.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
 
 #include <AIS_MultipleConnectedInteractive.hxx>
 #include <AIS_ConnectedInteractive.hxx>
@@ -7165,6 +7176,26 @@ public:
     SetToUpdate();
   }
 
+  //! Set to show poles (control points) of B-Spline/Bezier curves of edges and surfaces of faces.
+  void SetShowPoles(bool theToShow)
+  {
+    if (myToShowPoles == theToShow)
+      return;
+
+    myToShowPoles = theToShow;
+    SetToUpdate();
+  }
+
+  //! Set to show knots of B-Spline/Bezier curves of edges and surfaces of faces.
+  void SetShowKnots(bool theToShow)
+  {
+    if (myToShowKnots == theToShow)
+      return;
+
+    myToShowKnots = theToShow;
+    SetToUpdate();
+  }
+
 public:
 
   //! Set hatch pattern for filling faces.
@@ -7243,6 +7274,9 @@ private:
 
     if (myToShowEdges && myToShowTangents)
       computeEdgeTangents(thePrs);
+
+    if (myToShowPoles || myToShowKnots)
+      computePolesKnots(thePrs);
   }
 
   //! Add hatch pattern filling of face(s).
@@ -7428,6 +7462,149 @@ private:
     }
   }
 
+  //! Add poles and/or knots of B-Spline/Bezier curves within edges and surfaces within faces.
+  void computePolesKnots(const Handle(Prs3d_Presentation)& thePrs)
+  {
+    Prs3d_NListOfSequenceOfPnt aPolePolylines;
+    TColgp_SequenceOfPnt aKnotSeq;
+
+    TopTools_IndexedMapOfShape aShapeMap;
+    TopExp::MapShapes(myshape, TopAbs_EDGE, aShapeMap);
+    for (TopTools_IndexedMapOfShape::Iterator anEdgeIter(aShapeMap); anEdgeIter.More(); anEdgeIter.Next())
+    {
+      const TopoDS_Edge& anEdge = TopoDS::Edge(anEdgeIter.Value());
+      if (BRep_Tool::Degenerated(anEdge))
+        continue;
+
+      TopLoc_Location aLoc;
+      Standard_Real aFirst = 0.0, aLast = 0.0;
+      Handle(Geom_Curve) aCurve = BRep_Tool::Curve(anEdge, aLoc, aFirst, aLast);
+      if (Handle(Geom_TrimmedCurve) aTrimCurve = Handle(Geom_TrimmedCurve)::DownCast(aCurve))
+        aCurve = aTrimCurve->BasisCurve();
+
+      const gp_Trsf aTrsf = aLoc.Transformation();
+      if (Handle(Geom_BSplineCurve) aBSpline = Handle(Geom_BSplineCurve)::DownCast(aCurve))
+      {
+        if (myToShowPoles)
+        {
+          Handle(TColgp_HSequenceOfPnt) aPoleLine = new TColgp_HSequenceOfPnt();
+          for (Standard_Integer aPoleIter = 1; aPoleIter <= aBSpline->NbPoles(); ++aPoleIter)
+            aPoleLine->Append(aBSpline->Pole(aPoleIter).Transformed(aTrsf));
+
+          if (aBSpline->IsPeriodic())
+            aPoleLine->Append(aBSpline->Pole(1).Transformed(aTrsf));
+
+          aPolePolylines.Append(aPoleLine);
+        }
+
+        if (myToShowKnots)
+        {
+          // the edge is a trimmed sub-range of the basis curve - skip knots outside the edge range
+          for (Standard_Integer aKnotIter = aBSpline->FirstUKnotIndex(); aKnotIter <= aBSpline->LastUKnotIndex(); ++aKnotIter)
+          {
+            const Standard_Real aKnot = aBSpline->Knot(aKnotIter);
+            if (aKnot >= aFirst - Precision::PConfusion()
+             && aKnot <= aLast  + Precision::PConfusion())
+              aKnotSeq.Append(aBSpline->Value(aKnot).Transformed(aTrsf));
+          }
+        }
+      }
+      else if (myToShowPoles)
+      {
+        if (Handle(Geom_BezierCurve) aBezier = Handle(Geom_BezierCurve)::DownCast(aCurve))
+        {
+          Handle(TColgp_HSequenceOfPnt) aPoleLine = new TColgp_HSequenceOfPnt();
+          for (Standard_Integer aPoleIter = 1; aPoleIter <= aBezier->NbPoles(); ++aPoleIter)
+            aPoleLine->Append(aBezier->Pole(aPoleIter).Transformed(aTrsf));
+
+          aPolePolylines.Append(aPoleLine);
+        }
+      }
+    }
+
+    aShapeMap.Clear();
+    TopExp::MapShapes(myshape, TopAbs_FACE, aShapeMap);
+    for (TopTools_IndexedMapOfShape::Iterator aFaceIter(aShapeMap); aFaceIter.More(); aFaceIter.Next())
+    {
+      const TopoDS_Face& aFace = TopoDS::Face(aFaceIter.Value());
+
+      TopLoc_Location aLoc;
+      const Handle(Geom_Surface)& aSurface = BRep_Tool::Surface(aFace, aLoc);
+      Handle(Geom_BSplineSurface) aBSplineSurf = Handle(Geom_BSplineSurface)::DownCast(aSurface);
+      Handle(Geom_BezierSurface)  aBezierSurf  = Handle(Geom_BezierSurface)::DownCast(aSurface);
+      if (aBSplineSurf.IsNull() && aBezierSurf.IsNull())
+        continue;
+
+      const bool anIsUPeriodic = !aBSplineSurf.IsNull() && aBSplineSurf->IsUPeriodic();
+      const bool anIsVPeriodic = !aBSplineSurf.IsNull() && aBSplineSurf->IsVPeriodic();
+
+      const TColgp_Array2OfPnt& aPoles = !aBSplineSurf.IsNull() ? aBSplineSurf->Poles() : aBezierSurf->Poles();
+      const Standard_Integer aNbUPoles = aPoles.ColLength();
+      const Standard_Integer aNbVPoles = aPoles.RowLength();
+
+      const gp_Trsf aTrsf = aLoc.Transformation();
+      if (myToShowPoles)
+      {
+
+        for (Standard_Integer aVIter = 1; aVIter <= aNbVPoles; ++aVIter)
+        {
+          Handle(TColgp_HSequenceOfPnt) aPoleLine = new TColgp_HSequenceOfPnt();
+          for (Standard_Integer aUIter = 1; aUIter <= aNbUPoles; ++aUIter)
+            aPoleLine->Append(aPoles(aUIter, aVIter).Transformed(aTrsf));
+
+          if (anIsUPeriodic)
+            aPoleLine->Append(aPoles(1, aVIter).Transformed(aTrsf));
+
+          aPolePolylines.Append(aPoleLine);
+        }
+        for (Standard_Integer aUIter = 1; aUIter <= aNbUPoles; ++aUIter)
+        {
+          Handle(TColgp_HSequenceOfPnt) aPoleLine = new TColgp_HSequenceOfPnt();
+          for (Standard_Integer aVIter = 1; aVIter <= aNbVPoles; ++aVIter)
+            aPoleLine->Append(aPoles(aUIter, aVIter).Transformed(aTrsf));
+
+          if (anIsVPeriodic)
+            aPoleLine->Append(aPoles(aUIter, 1).Transformed(aTrsf));
+
+          aPolePolylines.Append(aPoleLine);
+        }
+      }
+
+      if (myToShowKnots && !aBSplineSurf.IsNull())
+      {
+        Standard_Real aUFirst = 0.0, aULast = 0.0, aVFirst = 0.0, aVLast = 0.0;
+        aBSplineSurf->Bounds(aUFirst, aULast, aVFirst, aVLast);
+        for (Standard_Integer aKnotIter = aBSplineSurf->FirstUKnotIndex(); aKnotIter <= aBSplineSurf->LastUKnotIndex(); ++aKnotIter)
+          aKnotSeq.Append(aBSplineSurf->Value(aBSplineSurf->UKnot(aKnotIter), aVFirst).Transformed(aTrsf));
+
+        for (Standard_Integer aKnotIter = aBSplineSurf->FirstVKnotIndex(); aKnotIter <= aBSplineSurf->LastVKnotIndex(); ++aKnotIter)
+          aKnotSeq.Append(aBSplineSurf->Value(aUFirst, aBSplineSurf->VKnot(aKnotIter)).Transformed(aTrsf));
+      }
+    }
+
+    if (!aPolePolylines.IsEmpty())
+    {
+      if (myPolesAspect.IsNull())
+        myPolesAspect = new Prs3d_LineAspect(Quantity_NOC_DARKVIOLET, Aspect_TOL_DASH, 1.0f);
+
+      Prs3d::AddPrimitivesGroup(thePrs, myPolesAspect, aPolePolylines);
+    }
+
+    if (!aKnotSeq.IsEmpty())
+    {
+      if (myKnotsAspect.IsNull())
+        myKnotsAspect = new Graphic3d_AspectMarker3d(Aspect_TOM_DIAMOND, Quantity_NOC_DARKVIOLET, 1.0f);
+
+      Handle(Graphic3d_ArrayOfPoints) aKnotPoints = new Graphic3d_ArrayOfPoints(aKnotSeq.Length());
+      for (const gp_Pnt& aKnotPntIter : aKnotSeq)
+        aKnotPoints->AddVertex(aKnotPntIter);
+
+      Handle(Graphic3d_Group) aGroup = thePrs->NewGroup();
+      aGroup->SetGroupPrimitivesAspect(myKnotsAspect);
+      aGroup->AddPrimitiveArray(aKnotPoints);
+    }
+  }
+
   //! Reset colored attributes for oriented edges.
   void resetColoredEdges()
   {
@@ -7563,8 +7740,14 @@ private:
   Standard_Boolean myToRescaleHatchParams = true;
   Standard_Boolean myToIgnoreHatchBounds = false;
 
+  Standard_Boolean myToShowPoles = false;
+  Standard_Boolean myToShowKnots = false;
+
   std::array<Handle(Graphic3d_AspectLine3d), TopAbs_EXTERNAL + 2> myOrientAspects;
   std::array<TopoDS_Compound, TopAbs_EXTERNAL + 1> myColoredEdges;
+
+  Handle(Prs3d_LineAspect) myPolesAspect;
+  Handle(Graphic3d_AspectMarker3d) myKnotsAspect;
 
 };
 
@@ -7608,6 +7791,8 @@ static int VOriShape (Draw_Interpretor& theDI,
   Standard_Real    aLength = -1;
   Standard_Integer toNormalizeVecs = -1;
   Standard_Integer toShowTangents = -1;
+  Standard_Integer toShowPoles = -1;
+  Standard_Integer toShowKnots = -1;
   Standard_Integer aNbAlongU = -1, aNbAlongV = -1;
   Standard_Integer isOriented = -1;
 
@@ -7658,6 +7843,14 @@ static int VOriShape (Draw_Interpretor& theDI,
     {
       toShowTangents = Draw::ParseOnOffNoIterator(theArgNum, theArgs, anArgIter) ? 1 : 0;
     }
+    else if (aParam == "-poles" || aParam == "-nopoles")
+    {
+      toShowPoles = Draw::ParseOnOffNoIterator(theArgNum, theArgs, anArgIter) ? 1 : 0;
+    }
+    else if (aParam == "-knots" || aParam == "-noknots")
+    {
+      toShowKnots = Draw::ParseOnOffNoIterator(theArgNum, theArgs, anArgIter) ? 1 : 0;
+    }
     else if (aParam == "-orient"
           || aParam == "-oriented")
     {
@@ -7703,7 +7896,37 @@ static int VOriShape (Draw_Interpretor& theDI,
     else if (aShape.IsNull())
     {
       aShapeName = theArgs[anArgIter];
-      aShape     = DBRep::Get (aShapeName);
+
+      const Handle(Draw_Drawable3D) aDraw = Draw::GetExisting(aShapeName);
+      if (Handle(DBRep_DrawableShape) aDrawShape = Handle(DBRep_DrawableShape)::DownCast(aDraw))
+      {
+        aShape = aDrawShape->Shape();
+      }
+      else if (Handle(DrawTrSurf_Curve) aDrawCurve = Handle(DrawTrSurf_Curve)::DownCast(aDraw))
+      {
+        if (toShowKnots == -1)
+          toShowKnots = 1;
+
+        if (toShowPoles == -1)
+          toShowPoles = 1;
+
+        TopoDS_Edge anEdge;
+        BRep_Builder().MakeEdge(anEdge, aDrawCurve->GetCurve(), TopLoc_Location(), Precision::Confusion());
+        aShape = anEdge;
+      }
+      else if (Handle(DrawTrSurf_Surface) aDrawSurf = Handle(DrawTrSurf_Surface)::DownCast(aDraw))
+      {
+        if (toShowKnots == -1)
+          toShowKnots = 1;
+
+        if (toShowPoles == -1)
+          toShowPoles = 1;
+
+        TopoDS_Face aFace;
+        BRep_Builder().MakeFace(aFace, aDrawSurf->GetSurface(), TopLoc_Location(), Precision::Confusion());
+        aShape = aFace;
+      }
+
       if (aShape.IsNull())
       {
         theDI << "Error: shape '" << aShapeName << "' not found";
@@ -7736,7 +7959,8 @@ static int VOriShape (Draw_Interpretor& theDI,
   Handle(AIS_ColoredShape)   aShapeColPrs  = Handle(AIS_ColoredShape)::DownCast (aShapePrs);
   Handle(MyShapeWithNormals) aShapeNormPrs = Handle(MyShapeWithNormals)::DownCast (aShapePrs);
 
-  if (toShowEdges == 1 || toShowFaces == 1)
+  if (toShowEdges == 1 || toShowFaces == 1
+   || toShowPoles == 1 || toShowKnots == 1)
   {
     if (aShapeNormPrs.IsNull())
     {
@@ -7779,6 +8003,12 @@ static int VOriShape (Draw_Interpretor& theDI,
 
     if (aNbAlongV != -1)
       aShapeNormPrs->SetNbAlongV(aNbAlongV);
+
+    if (toShowPoles != -1)
+      aShapeNormPrs->SetShowPoles(toShowPoles == 1);
+
+    if (toShowKnots != -1)
+      aShapeNormPrs->SetShowKnots(toShowKnots == 1);
   }
   else if (!aShapeNormPrs.IsNull())
   {
@@ -8695,7 +8925,7 @@ Prints or sets the display priority for an object.
 vorishape shape [-edges {0|1}]=1 [-faces {0|1}]=1 [-oriented {0|1}]=0
                 [-useMesh]=0 [-length Value]=10
                 [-nbAlongU Number]=1 [-nbAlongV Number]=1 [-nbAlong Number]=1
-                [-tangents {0|1}]=0
+                [-tangents {0|1}]=0 [-poles {0|1}]=0 [-knots {0|1}]=0
 Visualizes shape orientations.
  -edges    mark orientation of edge by color
            and display curve tangent arrow at tail
@@ -8709,6 +8939,10 @@ Visualizes shape orientations.
  -useMesh  show triangulation normals instead of splitting UV surface
  -length   normal/tangent vector length scale factor
  -tangents show curve/surface tangents instead of surface normals
+ -poles    show poles (control points) of B-Spline/Bezier curves within edges
+           and surfaces within faces as polylines
+ -knots    show knots of B-Spline/Bezier curves within edges and surfaces
+           within faces as markers
 )" /* [vorishape] */);
   addCmd("vnormals", VOriShape, /* [vnormals] */ R"(
 vnormals shape [{on|off}]=on [-oriented {0|1}]=0
