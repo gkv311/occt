@@ -1157,6 +1157,28 @@ Standard_Boolean OpenGl_ShaderManager::BindOitDepthPeelingBlendProgram (bool the
 }
 
 // =======================================================================
+// function : BindOitMomentCompositingProgram
+// =======================================================================
+Standard_Boolean OpenGl_ShaderManager::BindOitMomentCompositingProgram()
+{
+  if (!myOitMomentCompositingProgram.IsNull())
+    return myContext->BindProgram(myOitMomentCompositingProgram);
+
+  Handle(Graphic3d_ShaderProgram) aProgramSrc = getStdProgramOitMomentCompositing();
+  TCollection_AsciiString aKey;
+  if (!Create(aProgramSrc, aKey, myOitMomentCompositingProgram))
+  {
+    myOitMomentCompositingProgram = new OpenGl_ShaderProgram(); // just mark as invalid
+    return false;
+  }
+
+  myContext->BindProgram(myOitMomentCompositingProgram);
+  myOitMomentCompositingProgram->SetSampler(myContext, "uMomentsTexture", Graphic3d_TextureUnit_0);
+  myOitMomentCompositingProgram->SetSampler(myContext, "uOrderTexture",   Graphic3d_TextureUnit_1);
+  return true;
+}
+
+// =======================================================================
 // function : BindOitDepthPeelingFlushProgram
 // purpose  :
 // =======================================================================

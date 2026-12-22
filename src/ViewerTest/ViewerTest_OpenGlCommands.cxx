@@ -530,10 +530,11 @@ static Standard_Integer VShaderProg (Draw_Interpretor& ,
   }
 
   if (!aProgram.IsNull()
-    && ViewerTest::CurrentView()->RenderingParams().TransparencyMethod == Graphic3d_RTM_BLEND_OIT)
+   && (ViewerTest::CurrentView()->RenderingParams().TransparencyMethod == Graphic3d_RTM_BLEND_OIT
+    || ViewerTest::CurrentView()->RenderingParams().TransparencyMethod == Graphic3d_RTM_MOMENT_OIT))
   {
     aProgram->SetNbFragmentOutputs (2);
-    aProgram->SetOitOutput (Graphic3d_RTM_BLEND_OIT);
+    aProgram->SetOitOutput(ViewerTest::CurrentView()->RenderingParams().TransparencyMethod);
   }
 
   ViewerTest_DoubleMapIteratorOfDoubleMapOfInteractiveAndName aGlobalPrsIter (GetMapOfAIS());

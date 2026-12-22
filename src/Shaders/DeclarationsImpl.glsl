@@ -3,8 +3,8 @@
 #if defined(FRAGMENT_SHADER)
 
 #if defined(OCC_DEPTH_PEEL_OIT)
-uniform sampler2D occDepthPeelingDepth;
-uniform sampler2D occDepthPeelingFrontColor;
+uniform highp sampler2D occDepthPeelingDepth;
+uniform highp sampler2D occDepthPeelingFrontColor;
 int IsFrontPeelLayer = -1;
 bool occFragEarlyReturn()
 {
@@ -36,6 +36,10 @@ bool occFragEarlyReturn()
 bool occFragEarlyReturn() { return false; }
 #endif
 
+#if defined(OCC_MOMENT_OIT_COLOR)
+uniform highp sampler2D occOitMoments; //!< accumulated optical depth moments vec4 (b0, b1, b2, b3) per pixel
+#endif
+
 void occSetFragColor (in vec4 theColor)
 {
 #if defined(OCC_ALPHA_TEST)
@@ -45,6 +49,52 @@ void occSetFragColor (in vec4 theColor)
   float aWeight     = theColor.a * clamp (1e+2 * pow (1.0 - gl_FragCoord.z * occOitDepthFactor, 3.0), 1e-2, 1e+2);
   occFragCoverage.r = theColor.a * aWeight;
   occFragColor      = vec4 (theColor.rgb * theColor.a * aWeight, theColor.a);
+#elif defined(OCC_MOMENT_OIT_ACCUM)
+  float aDepth = clamp (gl_FragCoord.z, 0.0, 1.0);
+  float anOpticalDepth = -log (max (1.0 - theColor.a, 1e-5));
+  occFragColor    = vec4 (anOpticalDepth,
+                          anOpticalDepth * aDepth,
+                          anOpticalDepth * aDepth * aDepth,
+                          anOpticalDepth * aDepth * aDepth * aDepth);
+  occFragCoverage = vec4 (0.0);
+#elif defined(OCC_MOMENT_OIT_COLOR)
+  vec4 aMoments = occTextureFetch2D (occOitMoments, ivec2 (gl_FragCoord.xy), 0);
+  float aDepth = clamp (gl_FragCoord.z, 0.0, 1.0);
+  float anOpticalDepth = -log (max (1.0 - theColor.a, 1e-5));
+  // reduced moments exclude contribution of this fragment (sorted-alpha semantics)
+  float aRedMass  = aMoments.x - anOpticalDepth;
+  float aRedMean  = aMoments.y - anOpticalDepth * aDepth;
+  float aRedMean2 = aMoments.z - anOpticalDepth * aDepth * aDepth;
+  float anOcc = 0.0;
+  if (aDepth > 0.0 && aRedMass > 1e-8)
+  {
+    if (aDepth >= 1.0)
+    {
+      anOcc = aRedMass;
+    }
+    else
+    {
+      float aMean = aRedMean / aRedMass;
+      float aVar  = max (aRedMean2 / aRedMass - aMean * aMean, 0.0);
+      float aStd  = sqrt (aVar);
+      if (aStd > 1e-6)
+      {
+        // symmetric 2-node quadrature (nodes at mean +/- std, half mass each)
+        // with node masses spread over their Voronoi cells
+        float aCell0 = max (aMean - aStd * 2.0, 0.0);
+        float aCell1 = min (aMean + aStd * 2.0, 1.0);
+        anOcc = aRedMass * 0.5 * clamp ((aDepth - aCell0) / max (aMean - aCell0, 1e-9), 0.0, 1.0)
+              + aRedMass * 0.5 * clamp ((aDepth - aMean)  / max (aCell1 - aMean, 1e-9), 0.0, 1.0);
+      }
+      else
+      {
+        anOcc = (aMean < aDepth) ? aRedMass : 0.0;
+      }
+    }
+    anOcc = clamp (anOcc, 0.0, aRedMass);
+  }
+  float aTransmittance = exp (-anOcc);
+  occFragColor = vec4 (theColor.rgb * theColor.a * aTransmittance, theColor.a * aTransmittance);
 #elif defined(OCC_DEPTH_PEEL_OIT)
   if (IsFrontPeelLayer == 1) // front is blended directly
   {

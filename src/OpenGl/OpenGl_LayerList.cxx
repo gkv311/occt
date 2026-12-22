@@ -16,6 +16,7 @@
 #include <OpenGl_GlCore15.hxx>
 
 #include <BVH_LinearBuilder.hxx>
+#include <OpenGl_ArbFBO.hxx>
 #include <OpenGl_DepthPeeling.hxx>
 #include <OpenGl_FrameBuffer.hxx>
 #include <OpenGl_LayerList.hxx>
@@ -136,6 +137,8 @@ namespace
     OpenGl_LayerFilter          myLayersToProcess;
     Standard_Boolean            myToDrawImmediate;
   };
+
+  static const Standard_Integer THE_DRAW_BUFFERS1[]  = { GL_COLOR_ATTACHMENT0 + 1 };
 
   static const Standard_Integer THE_DRAW_BUFFERS0[]   = { GL_COLOR_ATTACHMENT0 };
   static const Standard_Integer THE_DRAW_BUFFERS01[]  = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT0 + 1 };
@@ -911,7 +914,8 @@ void OpenGl_LayerList::renderTransparent (const Handle(OpenGl_Workspace)&   theW
   // so is the given framebuffer should contain two additional color buffers to handle accumulated color channels,
   // blended alpha channel and weight factors - these accumulation buffers are required
   // to implement commuting blend operator (at least OpenGl 2.0 should be available).
-  if (anOitMode == Graphic3d_RTM_BLEND_OIT)
+  if (anOitMode == Graphic3d_RTM_BLEND_OIT
+   || anOitMode == Graphic3d_RTM_MOMENT_OIT)
   {
     if (theOitAccumFbo == NULL
     ||  theOitAccumFbo->NbColorBuffers() < 2
@@ -950,6 +954,18 @@ void OpenGl_LayerList::renderTransparent (const Handle(OpenGl_Workspace)&   theW
       aCtx->core11fwd->glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
       aCtx->core11fwd->glClear (GL_COLOR_BUFFER_BIT);
       aCtx->core15fwd->glBlendFuncSeparate (GL_ONE, GL_ONE, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+      break;
+    }
+    case Graphic3d_RTM_MOMENT_OIT:
+    {
+      theOitAccumFbo->BindBuffer(aCtx);
+
+      aCtx->SetDrawBuffers(2, THE_DRAW_BUFFERS01);
+      aCtx->SetColorMaskRGBA(NCollection_Vec4<bool>(true)); // force writes into all components, including alpha
+      aCtx->core11fwd->glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+      aCtx->core11fwd->glClear(GL_COLOR_BUFFER_BIT);
+      aCtx->core11fwd->glBlendFunc(GL_ONE, GL_ONE); // accumulate moments and zeroed ordered color
+      aManager->SetOitState(Graphic3d_RTM_MOMENT_OIT);
       break;
     }
     case Graphic3d_RTM_DEPTH_PEELING_OIT:
@@ -1028,6 +1044,45 @@ void OpenGl_LayerList::renderTransparent (const Handle(OpenGl_Workspace)&   theW
 
       aCtx->SetDrawBuffers (1, THE_DRAW_BUFFERS0);
       aCtx->SetColorMask (true); // update writes into alpha component
+      break;
+    }
+    case Graphic3d_RTM_MOMENT_OIT:
+    {
+      // moments texture is sampled by the ordered color pass while its attachment
+      // is not a target of this pass - detach it to avoid a texture feedback loop
+      if (aCtx->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGLES || !aCtx->IsGlGreaterEqual(3, 0))
+      {
+        // OpenGL ES requires the draw buffer to be GL_NONE or the color attachment of the same slot,
+        // and cannot point the first draw buffer to the second attachment like desktop OpenGL -
+        // temporarily map the ordered color texture to the first slot instead
+        aCtx->arbFBO->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                                             theOitAccumFbo->ColorTexture(1)->TextureId(), 0);
+        aCtx->SetDrawBuffers(1, THE_DRAW_BUFFERS0);
+      }
+      else
+      {
+        aCtx->arbFBO->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        aCtx->SetDrawBuffers(1, THE_DRAW_BUFFERS1);
+      }
+      theOitAccumFbo->ColorTexture(0)->Bind(aCtx, aCtx->OitMomentTexUnit());
+
+      aCtx->core11fwd->glBlendFunc(GL_ONE, GL_ONE); // accumulate ordered color
+      aManager->SetOitState(Graphic3d_RTM_MOMENT_OIT, true);
+
+      for (theLayerIter = aLayerFrom; theLayerIter != myTransparentToProcess.Back(); ++theLayerIter)
+        renderLayer(theWorkspace, aGlobalSettings, *(*theLayerIter));
+
+      // revert state of rendering
+      aManager->ResetOitState();
+      theOitAccumFbo->ColorTexture(0)->Unbind(aCtx, aCtx->OitMomentTexUnit());
+      aCtx->arbFBO->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                                           theOitAccumFbo->ColorTexture (0)->TextureId(), 0);
+      theOitAccumFbo->UnbindBuffer(aCtx);
+      if (theReadDrawFbo)
+        theReadDrawFbo->BindBuffer(aCtx);
+
+      aCtx->SetDrawBuffers(1, THE_DRAW_BUFFERS0);
+      aCtx->SetColorMask(true); // update writes into alpha component
       break;
     }
     case Graphic3d_RTM_DEPTH_PEELING_OIT:
@@ -1169,6 +1224,46 @@ void OpenGl_LayerList::renderTransparent (const Handle(OpenGl_Workspace)&   theW
         {
           Standard_Boolean& aOITFlag = isMSAA ? aView->myToDisableOITMSAA : aView->myToDisableOIT;
           aOITFlag = Standard_True;
+        }
+      }
+      break;
+    }
+    case Graphic3d_RTM_MOMENT_OIT:
+    {
+      // draw full screen quad with special shader to compose the buffers
+      OpenGl_VertexBuffer* aVerts = aView->initBlitQuad(Standard_False);
+      if (aVerts->IsValid()
+       && aManager->BindOitMomentCompositingProgram())
+      {
+        aCtx->core11fwd->glDepthFunc(GL_ALWAYS);
+        aCtx->core11fwd->glDepthMask(GL_FALSE);
+
+        aVerts->BindVertexAttrib(aCtx, Graphic3d_TOA_POS);
+
+        const Handle(OpenGl_TextureSet) aTextureBack = aCtx->BindTextures(Handle(OpenGl_TextureSet)(), Handle(OpenGl_ShaderProgram)());
+        theOitAccumFbo->ColorTexture(0)->Bind(aCtx, Graphic3d_TextureUnit_0);
+        theOitAccumFbo->ColorTexture(1)->Bind(aCtx, Graphic3d_TextureUnit_1);
+
+        aCtx->core15fwd->glBlendFuncSeparate(GL_ONE, GL_SRC_ALPHA, GL_ZERO, GL_ONE);
+        aCtx->core11fwd->glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+        aVerts->UnbindVertexAttrib(aCtx, Graphic3d_TOA_POS);
+        theOitAccumFbo->ColorTexture(1)->Unbind(aCtx, Graphic3d_TextureUnit_1);
+        theOitAccumFbo->ColorTexture(0)->Unbind(aCtx, Graphic3d_TextureUnit_0);
+        aCtx->BindProgram(nullptr);
+
+        if (!aTextureBack.IsNull())
+          aCtx->BindTextures(aTextureBack, Handle(OpenGl_ShaderProgram)());
+      }
+      else
+      {
+        aCtx->PushMessage(GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                          "Initialization of OIT compositing pass has failed.\n"
+                          "  Moment-based order-independent transparency will not be available.\n");
+        if (aView != nullptr)
+        {
+          Standard_Boolean& aOITFlag = isMSAA ? aView->myToDisableOITMSAA : aView->myToDisableOIT;
+          aOITFlag = true;
         }
       }
       break;

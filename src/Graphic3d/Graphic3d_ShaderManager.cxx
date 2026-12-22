@@ -320,6 +320,8 @@ int Graphic3d_ShaderManager::defaultGlslVersion (const Handle(Graphic3d_ShaderPr
         }
         if ((theBits & Graphic3d_ShaderFlags_StippleLine) != 0
          || (theBits & Graphic3d_ShaderFlags_OitDepthPeeling) != 0
+         || (theBits & Graphic3d_ShaderFlags_OitMomentAccum) != 0
+         || (theBits & Graphic3d_ShaderFlags_OitMomentColor) != 0
          || theProgram->IsPBR())
         {
           if (IsGapiGreaterEqual (3, 0))
@@ -374,9 +376,11 @@ int Graphic3d_ShaderManager::defaultGlslVersion (const Handle(Graphic3d_ShaderPr
                                 "#define textureCubeLod textureCubeLodEXT\n";
           }
         }
-        if ((theBits & Graphic3d_ShaderFlags_WriteOit) != 0
-         || (theBits & Graphic3d_ShaderFlags_OitDepthPeeling) != 0
-         || (theBits & Graphic3d_ShaderFlags_StippleLine) != 0)
+        if ((theBits & (Graphic3d_ShaderFlags_WriteOit
+                       |Graphic3d_ShaderFlags_OitDepthPeeling
+                       |Graphic3d_ShaderFlags_OitMomentAccum
+                       |Graphic3d_ShaderFlags_OitMomentColor
+                       |Graphic3d_ShaderFlags_StippleLine)) != 0)
         {
           if (IsGapiGreaterEqual (3, 0))
           {
@@ -386,6 +390,8 @@ int Graphic3d_ShaderManager::defaultGlslVersion (const Handle(Graphic3d_ShaderPr
           {
             aBits = aBits & ~Graphic3d_ShaderFlags_WriteOit;
             aBits = aBits & ~Graphic3d_ShaderFlags_OitDepthPeeling;
+            aBits = aBits & ~Graphic3d_ShaderFlags_OitMomentAccum;
+            aBits = aBits & ~Graphic3d_ShaderFlags_OitMomentColor;
             if (!myGlslExtensions[Graphic3d_GlslExtension_GL_OES_standard_derivatives])
             {
               aBits = aBits & ~Graphic3d_ShaderFlags_StippleLine;
@@ -699,6 +705,47 @@ Handle(Graphic3d_ShaderProgram) Graphic3d_ShaderManager::getStdProgramOitComposi
       EOL"}";
   }
   defaultOitGlslVersion (aProgramSrc, "weight_oit", theMsaa);
+
+  aProgramSrc->SetDefaultSampler (false);
+  aProgramSrc->SetNbLightsMax (0);
+  aProgramSrc->SetNbShadowMaps (0);
+  aProgramSrc->SetNbClipPlanesMax (0);
+  aProgramSrc->AttachShader (Graphic3d_ShaderObject::CreateFromSource (aSrcVert, Graphic3d_TOS_VERTEX,   aUniforms, aStageInOuts));
+  aProgramSrc->AttachShader (Graphic3d_ShaderObject::CreateFromSource (aSrcFrag, Graphic3d_TOS_FRAGMENT, aUniforms, aStageInOuts));
+  return aProgramSrc;
+}
+
+// =======================================================================
+// function : getStdProgramOitMomentCompositing
+// purpose  :
+// =======================================================================
+Handle(Graphic3d_ShaderProgram) Graphic3d_ShaderManager::getStdProgramOitMomentCompositing () const
+{
+  Handle(Graphic3d_ShaderProgram) aProgramSrc = new Graphic3d_ShaderProgram();
+  TCollection_AsciiString aSrcVert, aSrcFrag;
+
+  Graphic3d_ShaderObject::ShaderVariableList aUniforms, aStageInOuts;
+  aStageInOuts.Append (Graphic3d_ShaderObject::ShaderVariable ("vec2 TexCoord", Graphic3d_TOS_VERTEX | Graphic3d_TOS_FRAGMENT));
+
+  aSrcVert =
+    EOL"void main()"
+    EOL"{"
+    EOL"  TexCoord    = occVertex.zw;"
+    EOL"  gl_Position = vec4 (occVertex.x, occVertex.y, 0.0, 1.0);"
+    EOL"}";
+
+  // Moments are accumulated in optical depth units, so that exp(-b0) gives
+  // the exact total transmittance of the pixel.
+  aUniforms.Append (Graphic3d_ShaderObject::ShaderVariable ("sampler2D uMomentsTexture", Graphic3d_TOS_FRAGMENT));
+  aUniforms.Append (Graphic3d_ShaderObject::ShaderVariable ("sampler2D uOrderTexture",  Graphic3d_TOS_FRAGMENT));
+  aSrcFrag =
+    EOL"void main()"
+    EOL"{"
+    EOL"  vec4 aMoments = occTexture2D (uMomentsTexture, TexCoord);"
+    EOL"  vec4 anOrder  = occTexture2D (uOrderTexture,  TexCoord);"
+    EOL"  occSetFragColor (vec4 (anOrder.rgb, exp (-max (aMoments.x, 0.0))));"
+    EOL"}";
+  defaultOitGlslVersion (aProgramSrc, "moment_oit", false);
 
   aProgramSrc->SetDefaultSampler (false);
   aProgramSrc->SetNbLightsMax (0);
@@ -1059,6 +1106,15 @@ Handle(Graphic3d_ShaderProgram) Graphic3d_ShaderManager::getStdProgramUnlit (Sta
   {
     aProgramSrc->SetNbFragmentOutputs (3);
     aProgramSrc->SetOitOutput (Graphic3d_RTM_DEPTH_PEELING_OIT);
+  }
+  else if ((theBits & Graphic3d_ShaderFlags_OitMomentAccum) != 0)
+  {
+    aProgramSrc->SetNbFragmentOutputs (2);
+    aProgramSrc->SetOitOutput (Graphic3d_RTM_MOMENT_OIT);
+  }
+  else if ((theBits & Graphic3d_ShaderFlags_OitMomentColor) != 0)
+  {
+    aProgramSrc->SetOitOutput (Graphic3d_RTM_MOMENT_OIT);
   }
   else if ((theBits & Graphic3d_ShaderFlags_WriteOit) != 0)
   {
@@ -1470,6 +1526,15 @@ Handle(Graphic3d_ShaderProgram) Graphic3d_ShaderManager::getStdProgramGouraud (c
     aProgramSrc->SetNbFragmentOutputs (3);
     aProgramSrc->SetOitOutput (Graphic3d_RTM_DEPTH_PEELING_OIT);
   }
+  else if ((theBits & Graphic3d_ShaderFlags_OitMomentAccum) != 0)
+  {
+    aProgramSrc->SetNbFragmentOutputs (2);
+    aProgramSrc->SetOitOutput (Graphic3d_RTM_MOMENT_OIT);
+  }
+  else if ((theBits & Graphic3d_ShaderFlags_OitMomentColor) != 0)
+  {
+    aProgramSrc->SetOitOutput (Graphic3d_RTM_MOMENT_OIT);
+  }
   else if ((theBits & Graphic3d_ShaderFlags_WriteOit) != 0)
   {
     aProgramSrc->SetNbFragmentOutputs (2);
@@ -1653,6 +1718,15 @@ Handle(Graphic3d_ShaderProgram) Graphic3d_ShaderManager::getStdProgramPhong (con
   {
     aProgramSrc->SetNbFragmentOutputs (3);
     aProgramSrc->SetOitOutput (Graphic3d_RTM_DEPTH_PEELING_OIT);
+  }
+  else if ((theBits & Graphic3d_ShaderFlags_OitMomentAccum) != 0)
+  {
+    aProgramSrc->SetNbFragmentOutputs (2);
+    aProgramSrc->SetOitOutput (Graphic3d_RTM_MOMENT_OIT);
+  }
+  else if ((theBits & Graphic3d_ShaderFlags_OitMomentColor) != 0)
+  {
+    aProgramSrc->SetOitOutput (Graphic3d_RTM_MOMENT_OIT);
   }
   else if ((theBits & Graphic3d_ShaderFlags_WriteOit) != 0)
   {

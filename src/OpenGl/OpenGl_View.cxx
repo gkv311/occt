@@ -71,6 +71,7 @@ namespace
 
   //! Chooses compatible internal color format for OIT frame buffer.
   static bool chooseOitColorConfiguration (const Handle(OpenGl_Context)& theGlContext,
+                                           const Graphic3d_RenderTransparentMethod theOitMethod,
                                            const Standard_Integer theConfigIndex,
                                            OpenGl_ColorFormats& theFormats)
   {
@@ -79,12 +80,31 @@ namespace
     {
       case 0: // choose best applicable color format combination
       {
+        if (theOitMethod == Graphic3d_RTM_MOMENT_OIT)
+        {
+          // moments require single precision, ordered color buffer fits into half precision
+          if (theGlContext->hasFloatBuffer == OpenGl_FeatureNotAvailable)
+            return false;
+
+          theFormats.Append(GL_RGBA32F);
+          theFormats.Append(theGlContext->hasHalfFloatBuffer != OpenGl_FeatureNotAvailable ? GL_RGBA16F : GL_RGBA32F);
+          return true;
+        }
         theFormats.Append (theGlContext->hasHalfFloatBuffer != OpenGl_FeatureNotAvailable ? GL_RGBA16F : GL_RGBA32F);
         theFormats.Append (theGlContext->hasHalfFloatBuffer != OpenGl_FeatureNotAvailable ? GL_R16F    : GL_R32F);
         return true;
       }
       case 1: // choose non-optimal applicable color format combination
       {
+        if (theOitMethod == Graphic3d_RTM_MOMENT_OIT)
+        {
+          if (theGlContext->hasHalfFloatBuffer == OpenGl_FeatureNotAvailable)
+            return false; // already covered by the first configuration
+
+          theFormats.Append(GL_RGBA32F);
+          theFormats.Append(GL_RGBA32F);
+          return true;
+        }
         theFormats.Append (theGlContext->hasHalfFloatBuffer != OpenGl_FeatureNotAvailable ? GL_RGBA16F : GL_RGBA32F);
         theFormats.Append (theGlContext->hasHalfFloatBuffer != OpenGl_FeatureNotAvailable ? GL_RGBA16F : GL_RGBA32F);
         return true;
@@ -1492,8 +1512,14 @@ bool OpenGl_View::prepareFrameBuffers (Graphic3d_Camera::Projection& theProj)
   }
 
   if (toUseOit
-   && myRenderParams.TransparencyMethod == Graphic3d_RTM_BLEND_OIT)
+   && (myRenderParams.TransparencyMethod == Graphic3d_RTM_BLEND_OIT
+    || myRenderParams.TransparencyMethod == Graphic3d_RTM_MOMENT_OIT))
   {
+    const bool aToReinitFbos = myFboOitColorConfigMethod != myRenderParams.TransparencyMethod;
+    myFboOitColorConfigMethod = myRenderParams.TransparencyMethod;
+    if (aToReinitFbos)
+      myFboOitColorConfig.Clear(); // color format configuration depends on OIT method
+
     Standard_Integer anFboIt = 0;
     for (; anFboIt < 2; ++anFboIt)
     {
@@ -1502,7 +1528,8 @@ bool OpenGl_View::prepareFrameBuffers (Graphic3d_Camera::Projection& theProj)
       Handle(OpenGl_FrameBuffer)& anImmediateSceneFbo    = myImmediateSceneFbos   [anFboIt];
       Handle(OpenGl_FrameBuffer)& anImmediateSceneFboOit = myImmediateSceneFbosOit[anFboIt];
       if (aMainSceneFbo->IsValid()
-       && (aMainSceneFboOit->GetVPSize() != aRendSize
+       && (aToReinitFbos
+        || aMainSceneFboOit->GetVPSize() != aRendSize
         || aMainSceneFboOit->NbSamples() != aNbSamples))
       {
         Standard_Integer aColorConfig = 0;
@@ -1510,7 +1537,7 @@ bool OpenGl_View::prepareFrameBuffers (Graphic3d_Camera::Projection& theProj)
         {
           if (myFboOitColorConfig.IsEmpty())
           {
-            if (!chooseOitColorConfiguration (aCtx, aColorConfig++, myFboOitColorConfig))
+            if (!chooseOitColorConfiguration (aCtx, myRenderParams.TransparencyMethod, aColorConfig++, myFboOitColorConfig))
             {
               break;
             }
@@ -1533,7 +1560,8 @@ bool OpenGl_View::prepareFrameBuffers (Graphic3d_Camera::Projection& theProj)
       }
 
       if (anImmediateSceneFbo->IsValid()
-       && (anImmediateSceneFboOit->GetVPSize() != aRendSize
+       && (aToReinitFbos
+        || anImmediateSceneFboOit->GetVPSize() != aRendSize
         || anImmediateSceneFboOit->NbSamples() != aNbSamples))
       {
         if (!anImmediateSceneFboOit->Init (aCtx, aRendSize, myFboOitColorConfig,
@@ -1552,8 +1580,8 @@ bool OpenGl_View::prepareFrameBuffers (Graphic3d_Camera::Projection& theProj)
     {
       aCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
                          "Initialization of float texture framebuffer for use with\n"
-                         "  blended order-independent transparency rendering algorithm has failed.\n"
-                         "  Blended order-independent transparency will not be available.\n");
+                         "  order-independent transparency rendering algorithm has failed.\n"
+                         "  Order-independent transparency will not be available.\n");
       if (aNbSamples > 0)
       {
         myToDisableOITMSAA = Standard_True;
@@ -3319,19 +3347,44 @@ Standard_Boolean OpenGl_View::checkOitCompatibility (const Handle(OpenGl_Context
     myToDisableOIT = true;
     return false;
   }
+  else if (myRenderParams.TransparencyMethod == Graphic3d_RTM_MOMENT_OIT
+        && theCtx->hasFloatBuffer == OpenGl_FeatureNotAvailable)
+  {
+    theCtx->PushMessage(GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                        "OpenGL context does not support single precision floating-point RGBA color buffer format.\n"
+                        "Moment-based order-independent transparency will be unavailable.");
+    myToDisableOIT = true;
+    return false;
+  }
+  else if (theCtx->hasFloatBlend == OpenGl_FeatureNotAvailable
+        && (myRenderParams.TransparencyMethod == Graphic3d_RTM_DEPTH_PEELING_OIT
+         || myRenderParams.TransparencyMethod == Graphic3d_RTM_MOMENT_OIT
+         || (myRenderParams.TransparencyMethod == Graphic3d_RTM_BLEND_OIT
+          && theCtx->hasHalfFloatBuffer == OpenGl_FeatureNotAvailable)))
+  {
+    theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                         "OpenGL context does not support blending to single precision floating-point color buffer format (GL_EXT_float_blend).\n"
+                         "Order-independent transparency will be unavailable.");
+    myToDisableOIT = true;
+    return false;
+  }
 
   if (theNbSamples > 0
-   && myRenderParams.TransparencyMethod == Graphic3d_RTM_DEPTH_PEELING_OIT)
+   && (myRenderParams.TransparencyMethod == Graphic3d_RTM_DEPTH_PEELING_OIT
+    || myRenderParams.TransparencyMethod == Graphic3d_RTM_MOMENT_OIT))
   {
     if (myOitMsaaErrored != theNbSamples)
     {
       myOitMsaaErrored = theNbSamples; // display message when MSAA changes
-      theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
-                           "MSAA is incompatible with Depth Peeling OIT and will be disabled.\n");
+      theCtx->PushMessage(GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                          myRenderParams.TransparencyMethod == Graphic3d_RTM_MOMENT_OIT
+                          ? "MSAA is incompatible with Moment-based OIT and will be disabled.\n"
+                          : "MSAA is incompatible with Depth Peeling OIT and will be disabled.\n");
     }
     theNbSamples = 0;
   }
   else if (theNbSamples > 0
+        && myRenderParams.TransparencyMethod == Graphic3d_RTM_BLEND_OIT
         && theCtx->hasSampleVariables == OpenGl_FeatureNotAvailable)
   {
     if (myOitMsaaErrored != theNbSamples)

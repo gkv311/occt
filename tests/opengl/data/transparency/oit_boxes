@@ -1,0 +1,94 @@
+puts "========"
+puts "0031571: Visualization, TKOpenGl - provide depth peeling OIT option"
+puts "========"
+
+pload MODELING VISUALIZATION
+if { $::tcl_platform(os) == "Darwin" } { vcaps -core }
+
+# create objects
+pcylinder c 0.5 1
+box b1 -1 -1 -0.5 1 1 1
+box b2  0 0 -0.5 1 1 1
+box b3 -1  0 -0.5 1 1 1
+
+vclear
+vinit View1 -px -width 409 -height 409
+vaspects -defaults -faceBoundaryDraw 0
+vdisplay -dispMode 1 c b1 b2 b3
+vaspects c  -color yellow -transparency 0.4
+vaspects b1 -color blue   -transparency 0.8
+vaspects b2 -color green  -transparency 0.0
+vaspects b3 -color red    -transparency 0.5
+vfit
+vaxo
+vzoom 0.9
+
+# checked pixels with method-independent results:
+# - (5;5)     background
+# - (90;240)  single transparent layer of blue box over background
+# - (300;200) interior of opaque green box
+# and pixels with results of ordered blending sensitive to method changes:
+# - (130;200) red box over blue box
+# - (185;200) mixed transparency of red box and yellow cylinder
+
+if { ![string match "OpenGL ES 2.0*" [vglinfo VERSION]] && ![string match "OpenGL ES 3.0*" [vglinfo VERSION]] } {
+  vraytrace 1
+  vrenderparams -rayDepth 10
+  vdump $imagedir/${casename}_raytrace.png
+}
+
+vraytrace 0
+vrenderparams -oit off
+vdump $imagedir/${casename}_nooit.png
+checkcolor 5 5     0 0 0
+checkcolor 90 240  0 0 0.29614
+checkcolor 300 200 0 0.83077 0
+checkcolor 130 200 0.61721 0 0.07421
+checkcolor 185 200 0.73791 0.11697 0.07421
+
+vrenderparams -oit weight 0.0
+vdump $imagedir/${casename}_weight.png
+checkcolor 5 5     0 0 0
+checkcolor 90 240  0 0 0.29614
+checkcolor 300 200 0 0.83077 0
+
+vrenderparams -oit peeling 4
+vdump $imagedir/${casename}_peel.png
+checkcolor 5 5     0 0 0
+checkcolor 90 240  0 0 0.29614
+checkcolor 300 200 0 0.83077 0
+
+# test opaqueAlpha option - result should be the same
+vcaps -opaqueAlpha 1
+vdump $imagedir/${casename}_peel_rgb.png
+vcaps -opaqueAlpha 0
+checkcolor 5 5     0 0 0
+checkcolor 90 240  0 0 0.29614
+checkcolor 300 200 0 0.83077 0
+
+# moment-based OIT
+if { [string match "OpenGL ES 2.0*" [vglinfo VERSION]] == 0 } {
+  vrenderparams -oit moments
+  vdump $imagedir/${casename}_moment.png
+  checkcolor 5 5     0 0 0
+  checkcolor 90 240  0 0 0.29614
+  checkcolor 300 200 0 0.83077 0
+
+  # check robustness when toggling OIT methods within the same view
+  # (accumulation buffers should be re-initialized on method change)
+  vrenderparams -oit weight 0.0
+  vrenderparams -oit moments
+  vdump $imagedir/${casename}_moment_toggle.png
+  checkcolor 5 5     0 0 0
+  checkcolor 90 240  0 0 0.29614
+  checkcolor 300 200 0 0.83077 0
+
+  # MSAA is incompatible with Moment-based OIT and should be automatically disabled
+  vrenderparams -msaa 4
+  vdump $imagedir/${casename}_moment_msaa.png
+  vrenderparams -msaa 0
+  vrenderparams -oit weight 0.0
+  checkcolor 5 5     0 0 0
+  checkcolor 90 240  0 0 0.29614
+  checkcolor 300 200 0 0.83077 0
+}

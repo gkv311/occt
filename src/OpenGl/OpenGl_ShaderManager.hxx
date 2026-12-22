@@ -193,6 +193,9 @@ public:
   //! Bind program for blended order-independent transparency buffers compositing.
   Standard_EXPORT Standard_Boolean BindOitCompositingProgram (Standard_Boolean theIsMSAAEnabled);
 
+  //! Bind program for moment-based order-independent transparency buffers compositing.
+  Standard_EXPORT Standard_Boolean BindOitMomentCompositingProgram();
+
   //! Bind program for Depth Peeling order-independent transparency back color blending.
   Standard_EXPORT Standard_Boolean BindOitDepthPeelingBlendProgram (bool theIsMSAAEnabled);
 
@@ -427,9 +430,11 @@ public:
 
   //! Set the state of OIT rendering pass (only on state change).
   //! @param[in] theMode  flag indicating whether the special output should be written for OIT algorithm
-  void SetOitState (Graphic3d_RenderTransparentMethod theMode)
+  //! @param[in] theToUseColorPass  flag indicating the color pass of moment-based OIT
+  void SetOitState(Graphic3d_RenderTransparentMethod theMode,
+                   bool theToUseColorPass = false)
   {
-    myOitState.Set (theMode, 0.0f);
+    myOitState.Set(theMode, 0.0f, theToUseColorPass);
     myOitState.Update();
   }
 
@@ -629,6 +634,12 @@ protected:
     {
       aBits |= Graphic3d_ShaderFlags_OitDepthPeeling;
     }
+    else if (myOitState.ActiveMode() == Graphic3d_RTM_MOMENT_OIT)
+    {
+      aBits |= myOitState.ToUseColorPass()
+             ? Graphic3d_ShaderFlags_OitMomentColor
+             : Graphic3d_ShaderFlags_OitMomentAccum;
+    }
     return aBits;
   }
 
@@ -768,6 +779,7 @@ protected:
                                      myBlitPrograms[2];    //!< standard program for FBO blit emulation
   Handle(OpenGl_ShaderProgram)       myBoundBoxProgram;    //!< standard program for bounding box
   Handle(OpenGl_ShaderProgram)       myOitCompositingProgram[2]; //!< standard program for OIT compositing (default and MSAA).
+  Handle(OpenGl_ShaderProgram)       myOitMomentCompositingProgram;    //!< standard program for moment-based OIT compositing
   Handle(OpenGl_ShaderProgram)       myOitDepthPeelingBlendProgram[2]; //!< standard program for OIT Depth Peeling blend (default and MSAA)
   Handle(OpenGl_ShaderProgram)       myOitDepthPeelingFlushProgram[2]; //!< standard program for OIT Depth Peeling flush (default and MSAA)
   OpenGl_MapOfShaderPrograms         myMapOfLightPrograms; //!< map of lighting programs depending on lights configuration

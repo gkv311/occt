@@ -35,8 +35,10 @@ enum Graphic3d_ShaderFlags
   Graphic3d_ShaderFlags_AlphaTest       = 0x0400, //!< discard fragment by alpha test (defined by cutoff value)
   Graphic3d_ShaderFlags_WriteOit        = 0x0800, //!< write coverage buffer for Blended Order-Independent Transparency
   Graphic3d_ShaderFlags_OitDepthPeeling = 0x1000, //!< handle Depth Peeling OIT
+  Graphic3d_ShaderFlags_OitMomentAccum  = 0x2000, //!< moment-based OIT accumulation pass (write moments)
+  Graphic3d_ShaderFlags_OitMomentColor  = 0x4000, //!< moment-based OIT color pass (fetch moments, write ordered color)
   //
-  Graphic3d_ShaderFlags_NB              = 0x2000, //!< overall number of combinations
+  Graphic3d_ShaderFlags_NB              = 0x8000, //!< overall number of combinations
   Graphic3d_ShaderFlags_IsPoint         = Graphic3d_ShaderFlags_PointSimple|Graphic3d_ShaderFlags_PointSprite|Graphic3d_ShaderFlags_PointSpriteA,
   Graphic3d_ShaderFlags_HasTextures     = Graphic3d_ShaderFlags_TextureRGB|Graphic3d_ShaderFlags_TextureEnv,
   Graphic3d_ShaderFlags_NeedsGeomShader = Graphic3d_ShaderFlags_MeshEdges,

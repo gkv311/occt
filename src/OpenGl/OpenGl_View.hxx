@@ -481,6 +481,8 @@ protected: //! @name Rendering properties
   GLint                      myFboColorFormat;        //!< sized format for color attachments
   GLint                      myFboDepthFormat;        //!< sized format for depth-stencil attachments
   OpenGl_ColorFormats        myFboOitColorConfig;     //!< selected color format configuration for OIT color attachments
+  //! OIT method for which myFboOitColorConfig has been chosen
+  Graphic3d_RenderTransparentMethod myFboOitColorConfigMethod = Graphic3d_RTM_BLEND_UNORDERED;
   Handle(OpenGl_FrameBuffer) myMainSceneFbos[2];
   Handle(OpenGl_FrameBuffer) myMainSceneFbosOit[2];      //!< Additional buffers for transparent draw of main layer.
   Handle(OpenGl_FrameBuffer) myImmediateSceneFbos[2];    //!< Additional buffers for immediate layer in stereo mode.

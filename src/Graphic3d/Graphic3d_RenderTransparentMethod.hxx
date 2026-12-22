@@ -17,11 +17,20 @@
 #define _Graphic3d_RenderTransparentMethod_HeaderFile
 
 //! Enumerates transparency rendering methods supported by rasterization mode.
+//! - Unordered method produces correct transparency only in case of non-overlapping translucent presentations;
+//! - Weighted Blended OIT is a fast approximation that solves order-based issues on overlapped
+//!   translucent presentations at cost of the transparency quality in general;
+//! - Moment-Based OIT produces a fast approximation of transparency effect
+//!   (better quality and a little bit slower than Weighted Blended OIT);
+//! - Depth Peeling strictly orders overlapped translucent presentations (for each fragment)
+//!   within specified number of layers and produces high-quality transparency when number of peels is enough
+//!   at the cost of considerably lower performance.
 enum Graphic3d_RenderTransparentMethod
 {
   Graphic3d_RTM_BLEND_UNORDERED,  //!< Basic blend transparency with non-commuting blend operator without sorting
   Graphic3d_RTM_BLEND_OIT,        //!< Weighted Blended Order-Independent Transparency with depth weight factor
-  Graphic3d_RTM_DEPTH_PEELING_OIT //!< Depth Peeling with specified number of depth layers
+  Graphic3d_RTM_DEPTH_PEELING_OIT,//!< Depth Peeling with specified number of depth layers
+  Graphic3d_RTM_MOMENT_OIT        //!< Moment-Based Order-Independent Transparency (4 power moments of optical depth).
 };
 
 #endif // _Graphic3d_RenderTransparentMethod_HeaderFile

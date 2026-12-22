@@ -2142,6 +2142,10 @@ void OpenGl_GlFunctions::load (OpenGl_Context& theCtx,
     }
   }
 
+  // blending to 32-bit floating-point color buffers requires GL_EXT_float_blend extension on OpenGL ES / WebGL
+  theCtx.hasFloatBlend = checkExtensionShort ("GL_EXT_float_blend")
+                       ? OpenGl_FeatureInExtensions : OpenGl_FeatureNotAvailable;
+
   theCtx.oesSampleVariables = checkExtensionShort ("GL_OES_sample_variables");
   theCtx.oesStdDerivatives  = checkExtensionShort ("GL_OES_standard_derivatives");
   theCtx.hasSampleVariables = isGlGreaterEqualShort (3, 2) ? OpenGl_FeatureInCore :
@@ -2206,6 +2210,9 @@ void OpenGl_GlFunctions::load (OpenGl_Context& theCtx,
     isGlGreaterEqualShort (3, 0) ? OpenGl_FeatureInCore :
     checkExtensionShort ("GL_ARB_color_buffer_float") ? OpenGl_FeatureInExtensions
                                                       : OpenGl_FeatureNotAvailable;
+
+  // blending to 32-bit floating-point color buffers is in core since OpenGL 3.0 and allowed by GL_ARB_color_buffer_float
+  theCtx.hasFloatBlend = theCtx.hasFloatBuffer;
 
   theCtx.hasGeometryStage = isGlGreaterEqualShort (3, 2)
                           ? OpenGl_FeatureInCore

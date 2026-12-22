@@ -614,6 +614,9 @@ public:
   //! Returns texture unit for occDepthPeelingFrontColor within enabled Depth Peeling.
   Graphic3d_TextureUnit DepthPeelingFrontColorTexUnit() const { return myDepthPeelingFrontColorTexUnit; }
 
+  //! Returns texture unit for occOitMoments within enabled moment-based OIT.
+  Graphic3d_TextureUnit OitMomentTexUnit() const { return myOitMomentTexUnit; }
+
   //! Returns true if VBO is supported and permitted.
   inline bool ToUseVbo() const
   {
@@ -1056,6 +1059,7 @@ public: //! @name extensions
   OpenGl_FeatureFlag     hasDrawBuffers;     //!< Complex flag indicating support of multiple draw buffers (desktop OpenGL 2.0, OpenGL ES 3.0, GL_ARB_draw_buffers, GL_EXT_draw_buffers)
   OpenGl_FeatureFlag     hasFloatBuffer;     //!< Complex flag indicating support of float color buffer format (desktop OpenGL 3.0, GL_ARB_color_buffer_float, GL_EXT_color_buffer_float)
   OpenGl_FeatureFlag     hasHalfFloatBuffer; //!< Complex flag indicating support of half-float color buffer format (desktop OpenGL 3.0, GL_ARB_color_buffer_float, GL_EXT_color_buffer_half_float)
+  OpenGl_FeatureFlag     hasFloatBlend;      //!< Complex flag indicating support of blending to 32-bit floating-point color buffer format (desktop OpenGL 3.0, GL_ARB_color_buffer_float, GL_EXT_float_blend)
   OpenGl_FeatureFlag     hasSampleVariables; //!< Complex flag indicating support of MSAA variables in GLSL shader (desktop OpenGL 4.0, GL_ARB_sample_shading)
   OpenGl_FeatureFlag     hasGeometryStage;   //!< Complex flag indicating support of Geometry shader (desktop OpenGL 3.2, OpenGL ES 3.2, GL_EXT_geometry_shader)
   Standard_Boolean       arbDrawBuffers;     //!< GL_ARB_draw_buffers
@@ -1147,8 +1151,12 @@ private: // context info
   Graphic3d_TextureUnit myPBRSpecIBLMapTexUnit;   //!< samplerCube occSpecIBLMap, texture unit where specular IBL map is expected to  be binded (0 if PBR is not supported)
   Graphic3d_TextureUnit myShadowMapTexUnit;       //!< sampler2D occShadowMapSampler
 
-  Graphic3d_TextureUnit myDepthPeelingDepthTexUnit;      //!< sampler2D occDepthPeelingDepth, texture unit for Depth Peeling lookups
-  Graphic3d_TextureUnit myDepthPeelingFrontColorTexUnit; //!< sampler2D occDepthPeelingFrontColor, texture unit for Depth Peeling lookups
+  //! sampler2D occOitMoments, texture unit for moment-based OIT lookups
+  Graphic3d_TextureUnit myOitMomentTexUnit = Graphic3d_TextureUnit_OitMoment;
+  //! sampler2D occDepthPeelingDepth, texture unit for Depth Peeling lookups
+  Graphic3d_TextureUnit myDepthPeelingDepthTexUnit = Graphic3d_TextureUnit_DepthPeelingDepth;
+  //! sampler2D occDepthPeelingFrontColor, texture unit for Depth Peeling lookups
+  Graphic3d_TextureUnit myDepthPeelingFrontColorTexUnit = Graphic3d_TextureUnit_DepthPeelingFrontColor;
 
   Handle(OpenGl_ShaderManager) myShaderManager; //! support object for managing shader programs
 

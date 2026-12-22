@@ -322,7 +322,8 @@ Standard_Boolean OpenGl_ShaderProgram::Initialize (const Handle(OpenGl_Context)&
     }
 
     TCollection_AsciiString anExtensions = "// Enable extensions used in OCCT GLSL programs\n";
-    if (myNbFragOutputs > 1)
+    if (myNbFragOutputs > 1
+     || myOitOutput == Graphic3d_RTM_MOMENT_OIT)
     {
       if (theCtx->hasDrawBuffers)
       {
@@ -336,6 +337,17 @@ Standard_Boolean OpenGl_ShaderProgram::Initialize (const Handle(OpenGl_Context)&
             break;
           case Graphic3d_RTM_DEPTH_PEELING_OIT:
             anExtensions += "#define OCC_DEPTH_PEEL_OIT\n";
+            break;
+          case Graphic3d_RTM_MOMENT_OIT:
+            // fragment outputs count encodes the pass: 2 = moments accumulation, 1 = ordered color
+            if (myNbFragOutputs >= 2)
+            {
+              anExtensions += "#define OCC_MOMENT_OIT_ACCUM\n";
+            }
+            else
+            {
+              anExtensions += "#define OCC_MOMENT_OIT_COLOR\n";
+            }
             break;
         }
       }
@@ -581,6 +593,10 @@ Standard_Boolean OpenGl_ShaderProgram::Initialize (const Handle(OpenGl_Context)&
     SetUniform (theCtx, aLocSampler, myNbShadowMaps, &aShadowSamplers.front());
   }
 
+  if (const OpenGl_ShaderUniformLocation aLocSampler = GetUniformLocation (theCtx, "occOitMoments"))
+  {
+    SetUniform (theCtx, aLocSampler, GLint(theCtx->OitMomentTexUnit()));
+  }
   if (const OpenGl_ShaderUniformLocation aLocSampler = GetUniformLocation (theCtx, "occDepthPeelingDepth"))
   {
     SetUniform (theCtx, aLocSampler, GLint(theCtx->DepthPeelingDepthTexUnit()));
