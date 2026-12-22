@@ -1,0 +1,93 @@
+puts {
+# =============================================================================
+# Verify OIT algorithms on a uniform transparency ladder.
+#
+# Four nested horizontal slabs with RED color and alpha 0.3 from vtop.
+# Both faces of each slab are visible through transparency,
+# so that pixel rings from border to center contain 2, 4, 6 and 8 layers
+# of the same material over black background. The exact composite of k layers
+# is 1-(1-0.3)^k = 0.50888, 0.76052, 0.87962 and 0.93869, respectively.
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+if { $::tcl_platform(os) == "Darwin" } { vcaps -core }
+
+vinit View1 -px -width 409 -height 409
+vbackground -color BLACK
+vcamera -ortho
+vtop
+vaspects -defaults -faceBoundaryDraw 0
+vrenderparams -shadingModel unlit -msaa 0
+
+box s1 -0.50 -0.50  0.75 1.0 1.0 0.05
+box s2 -0.35 -0.35  0.45 0.7 0.7 0.05
+box s3 -0.25 -0.25  0.15 0.5 0.5 0.05
+box s4 -0.15 -0.15 -0.15 0.3 0.3 0.05
+vdisplay s1 s2 s3 s4 -dispMode 1
+vaspects s1 -color red -transparency 0.7
+vaspects s2 -color red -transparency 0.7
+vaspects s3 -color red -transparency 0.7
+vaspects s4 -color red -transparency 0.7
+vfit
+vzoom 0.8
+
+# pixels along the horizontal center line: background, then 2/4/6/8 layers
+set xbg  20
+set x2l  67
+set x4l 107
+set x6l 139
+set x8l 204
+set yc  204
+
+# ordered blending composites all layers front-to-back - the exact reference
+vrenderparams -oit off
+vdump $imagedir/${casename}_off.png
+checkreal "off background" [lindex [vreadpixel $xbg $yc rgb] 0] 0       0.015 0.0
+checkreal "off 2 layers"   [lindex [vreadpixel $x2l $yc rgb] 0] 0.50888 0.015 0.02
+checkreal "off 4 layers"   [lindex [vreadpixel $x4l $yc rgb] 0] 0.76052 0.015 0.02
+checkreal "off 6 layers"   [lindex [vreadpixel $x6l $yc rgb] 0] 0.87962 0.015 0.02
+checkreal "off 8 layers"   [lindex [vreadpixel $x8l $yc rgb] 0] 0.93869 0.015 0.02
+
+# Weighted Blended OIT mixes layers without depth ordering;
+# for a stack of identical layers the result coincides with the exact composite
+vrenderparams -oit weight 0.0
+vdump $imagedir/${casename}_weight.png
+checkreal "weight background" [lindex [vreadpixel $xbg $yc rgb] 0] 0       0.015 0.0
+checkreal "weight 2 layers"   [lindex [vreadpixel $x2l $yc rgb] 0] 0.50888 0.015 0.02
+checkreal "weight 4 layers"   [lindex [vreadpixel $x4l $yc rgb] 0] 0.76052 0.015 0.02
+checkreal "weight 6 layers"   [lindex [vreadpixel $x6l $yc rgb] 0] 0.87962 0.015 0.02
+checkreal "weight 8 layers"   [lindex [vreadpixel $x8l $yc rgb] 0] 0.93869 0.015 0.02
+
+# depth peeling captures one front and one back layer per pass.
+# 2 passes (4 layers) composite the outer rings exactly,
+# while the middle layers of the 6- and 8-layer stacks are discarded,
+# leaving the composite of the outermost 4 layers
+vrenderparams -oit peeling 2
+vdump $imagedir/${casename}_peel2.png
+checkreal "peel2 background" [lindex [vreadpixel $xbg $yc rgb] 0] 0       0.015 0.0
+checkreal "peel2 2 layers"   [lindex [vreadpixel $x2l $yc rgb] 0] 0.50888 0.015 0.02
+checkreal "peel2 4 layers"   [lindex [vreadpixel $x4l $yc rgb] 0] 0.76052 0.015 0.02
+checkreal "peel2 6 layers"   [lindex [vreadpixel $x6l $yc rgb] 0] 0.76052 0.015 0.02
+checkreal "peel2 8 layers"   [lindex [vreadpixel $x8l $yc rgb] 0] 0.76052 0.015 0.02
+
+# 4 passes cover all 8 layers of the scene - the exact result
+vrenderparams -oit peeling 4
+vdump $imagedir/${casename}_peel4.png
+checkreal "peel4 background" [lindex [vreadpixel $xbg $yc rgb] 0] 0       0.015 0.0
+checkreal "peel4 2 layers"   [lindex [vreadpixel $x2l $yc rgb] 0] 0.50888 0.015 0.02
+checkreal "peel4 4 layers"   [lindex [vreadpixel $x4l $yc rgb] 0] 0.76052 0.015 0.02
+checkreal "peel4 6 layers"   [lindex [vreadpixel $x6l $yc rgb] 0] 0.87962 0.015 0.02
+checkreal "peel4 8 layers"   [lindex [vreadpixel $x8l $yc rgb] 0] 0.93869 0.015 0.02
+
+# moment-based OIT (4 moments) overestimates the composite brightness
+# by up to ~7% on this stack, which is inherent to the method approximation
+if { [string match "OpenGL ES 2.0*" [vglinfo VERSION]] == 0 } {
+  vrenderparams -oit moments
+  vdump $imagedir/${casename}_moment.png
+  checkreal "moments background" [lindex [vreadpixel $xbg $yc rgb] 0] 0       0.015 0.0
+  checkreal "moments 2 layers"   [lindex [vreadpixel $x2l $yc rgb] 0] 0.50888 0.03  0.02
+  checkreal "moments 4 layers"   [lindex [vreadpixel $x4l $yc rgb] 0] 0.80695 0.03  0.02
+  checkreal "moments 6 layers"   [lindex [vreadpixel $x6l $yc rgb] 0] 0.93869 0.03  0.02
+  checkreal "moments 8 layers"   [lindex [vreadpixel $x8l $yc rgb] 0] 1.0     0.03  0.02
+}

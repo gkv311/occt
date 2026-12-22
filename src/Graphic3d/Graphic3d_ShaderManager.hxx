@@ -161,6 +161,9 @@ protected:
   //! Prepare standard GLSL programs for OIT compositing operation.
   Standard_EXPORT Handle(Graphic3d_ShaderProgram) getStdProgramOitCompositing (Standard_Boolean theMsaa) const;
 
+  //! Returns moment-based OIT compositing shader program.
+  Standard_EXPORT Handle(Graphic3d_ShaderProgram) getStdProgramOitMomentCompositing () const;
+
   //! Prepare standard GLSL programs for OIT Depth Peeling blend operation.
   Standard_EXPORT Handle(Graphic3d_ShaderProgram) getStdProgramOitDepthPeelingBlend (Standard_Boolean theMsaa) const;
 

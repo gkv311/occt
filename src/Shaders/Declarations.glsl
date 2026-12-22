@@ -44,11 +44,14 @@
 #ifdef GL_ES
 #if (__VERSION__ >= 300)
   #define THE_PREC_ENUM highp // lowp should be enough for enums but triggers driver bugs
+  #define THE_PREC_HIGH highp
 #else
   #define THE_PREC_ENUM lowp
+  #define THE_PREC_HIGH
 #endif
 #else
   #define THE_PREC_ENUM
+  #define THE_PREC_HIGH
 #endif
 
 // Vertex attributes
@@ -60,7 +63,11 @@
 #elif defined(FRAGMENT_SHADER)
   #if (__VERSION__ >= 130)
     #ifdef OCC_ENABLE_draw_buffers
-      out vec4 occFragColorArray[THE_NB_FRAG_OUTPUTS];
+      #if defined(OCC_MOMENT_OIT_COLOR) && defined(GL_ES)
+        layout(location=1) out vec4 occFragColorArray[THE_NB_FRAG_OUTPUTS];
+      #else
+        out vec4 occFragColorArray[THE_NB_FRAG_OUTPUTS];
+      #endif
       #define occFragColorArrayAlias occFragColorArray
       #define occFragColor0 occFragColorArray[0]
     #else

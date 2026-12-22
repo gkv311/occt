@@ -201,11 +201,15 @@ public:
   //!  values for OIT processing should be written by shader program.
   //! @param[in] theDepthFactor  scalar factor [0-1] defining influence of depth
   //!  component of a fragment to its final coverage coefficient.
+  //! @param[in] theToUseColorPass  flag indicating the color pass of moment-based OIT
+  //!  (fetching accumulated moments and writing ordered color)
   void Set (Graphic3d_RenderTransparentMethod theMode,
-            const float theDepthFactor)
+            const float theDepthFactor,
+            const bool  theToUseColorPass = false)
   {
     myOitMode = theMode;
     myDepthFactor = static_cast<float> (Max (0.f, Min (1.f, theDepthFactor)));
+    myToUseColorPass = theToUseColorPass;
   }
 
   //! Returns flag indicating whether writing of output for OIT processing
@@ -216,10 +220,14 @@ public:
   //! to its final coverage coefficient.
   float DepthFactor() const { return myDepthFactor; }
 
+  //! Returns flag indicating the color pass of moment-based OIT.
+  bool ToUseColorPass() const { return myToUseColorPass; }
+
 private:
 
-  Graphic3d_RenderTransparentMethod myOitMode;     //!< active OIT method for the main GLSL program
-  float                             myDepthFactor; //!< factor of depth influence to coverage
+  Graphic3d_RenderTransparentMethod myOitMode;       //!< active OIT method for the main GLSL program
+  float                             myDepthFactor;   //!< factor of depth influence to coverage
+  bool                              myToUseColorPass = false; //!< color pass of moment-based OIT
 };
 
 #endif // _OpenGl_State_HeaderFile

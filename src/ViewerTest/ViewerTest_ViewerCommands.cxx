@@ -12297,6 +12297,7 @@ static Standard_Integer VRenderParams (Draw_Interpretor& theDI,
                                                 << TCollection_AsciiString (aParams.OitDepthFactor); break;
       case Graphic3d_RTM_DEPTH_PEELING_OIT: theDI << "Depth Peeling Order-Independent Transparency, Nb.Layers: "
                                                 << TCollection_AsciiString (aParams.NbOitDepthPeelingLayers); break;
+      case Graphic3d_RTM_MOMENT_OIT:        theDI << "Moment-Based Order-Independent Transparency"; break;
     }
     theDI << "\n";
     theDI << "msaa:           " <<  aParams.NbMsaaSamples                               << "\n";
@@ -12546,6 +12547,10 @@ static Standard_Integer VRenderParams (Draw_Interpretor& theDI,
         {
           theDI << "on, depth peeling layers: " << TCollection_AsciiString (aParams.NbOitDepthPeelingLayers) << " ";
         }
+        else if (aParams.TransparencyMethod == Graphic3d_RTM_MOMENT_OIT)
+        {
+          theDI << "on, moment-based" << " ";
+        }
         else
         {
           theDI << "off" << " ";
@@ -12561,7 +12566,8 @@ static Standard_Integer VRenderParams (Draw_Interpretor& theDI,
       TCollection_AsciiString aParam = theArgVec[anArgIter];
       aParam.LowerCase();
       if (aParam == "peeling"
-       || aParam == "peel")
+       || aParam == "peel"
+       || aParam == "peels")
       {
         aParams.TransparencyMethod = Graphic3d_RTM_DEPTH_PEELING_OIT;
         if (anArgIter + 1 < theArgNb
@@ -12593,6 +12599,12 @@ static Standard_Integer VRenderParams (Draw_Interpretor& theDI,
           }
           aParams.OitDepthFactor = aWeight;
         }
+      }
+      else if (aParam == "moments"
+            || aParam == "moment"
+            || aParam == "mboit")
+      {
+        aParams.TransparencyMethod = Graphic3d_RTM_MOMENT_OIT;
       }
       else if (aParam.IsRealValue())
       {
@@ -16203,7 +16215,7 @@ vrenderparams [-raster] [-shadingModel {unlit|facet|gouraud|phong|pbr|pbr_facet}
               [-msaa 0..8=0] [-rendScale scale=1]
               [-resolution value=72] [-fontHinting {off|normal|light}=off]
               [-fontAutoHinting {auto|force|disallow}=auto]
-              [-oit {off|weight|peel}] [-oit weighted [depthFactor=0.0]] [-oit peeling [nbLayers=4]]
+              [-oit {off|weight|peel|moments}] [-oit weighted [depthFactor=0.0]] [-oit peeling [nbLayers=4]]
               [-shadows {on|off}=on] [-shadowMapResolution value=1024] [-shadowMapBias value=0.005]
               [-depthPrePass {on|off}=off] [-alphaToCoverage {on|off}=on]
               [-frustumCulling {on|off|noupdate}=on] [-lineFeather width=1.0]
@@ -16220,7 +16232,9 @@ vrenderparams [-raster] [-shadingModel {unlit|facet|gouraud|phong|pbr|pbr_facet}
  -oit             Enables/disables order-independent transparency (OIT) rendering;
       off         unordered transparency (but opaque objects implicitly draw first);
       weighted    weight OIT is managed by depth weight factor 0.0..1.0;
-      peeling     depth peeling OIT is managed by number of peeling layers.
+      peeling     depth peeling OIT is managed by number of peeling layers;
+      moments     moment-based OIT accumulating 4 power moments of optical depth
+                  (disables MSAA, requires floating-point color buffer format).
   -shadows         Enables/disables shadows rendering.
   -shadowMapResolution Shadow texture map resolution.
   -shadowMapBias   Shadow map bias.

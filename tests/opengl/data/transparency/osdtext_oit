@@ -3,6 +3,7 @@ puts "0032507: Visualization, TKOpenGl - topmost text disappears with Graphic3d_
 puts "========"
 
 pload MODELING VISUALIZATION
+if { $::tcl_platform(os) == "Darwin" } { vcaps -core }
 
 vclear
 vinit View1

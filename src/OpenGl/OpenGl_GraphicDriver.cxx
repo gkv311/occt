@@ -614,7 +614,8 @@ Standard_Integer OpenGl_GraphicDriver::InquireLimit (const Graphic3d_TypeOfLimit
     case Graphic3d_TypeOfLimit_HasBlendedOit:
       return (!aCtx.IsNull()
             && aCtx->hasDrawBuffers != OpenGl_FeatureNotAvailable
-            && (aCtx->hasFloatBuffer != OpenGl_FeatureNotAvailable || aCtx->hasHalfFloatBuffer != OpenGl_FeatureNotAvailable)) ? 1 : 0;
+            && (aCtx->hasHalfFloatBuffer != OpenGl_FeatureNotAvailable
+             || (aCtx->hasFloatBuffer != OpenGl_FeatureNotAvailable && aCtx->hasFloatBlend != OpenGl_FeatureNotAvailable))) ? 1 : 0;
     case Graphic3d_TypeOfLimit_HasBlendedOitMsaa:
       return (!aCtx.IsNull()
             && aCtx->hasSampleVariables != OpenGl_FeatureNotAvailable
