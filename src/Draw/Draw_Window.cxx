@@ -142,6 +142,9 @@ Standard_Boolean Draw_BlackBackGround = Standard_True;
 #if defined(_WIN32)
 // indicates SUBSYSTEM:CONSOLE linker option, to be set to True in main()
 Standard_EXPORT Standard_Boolean Draw_IsConsoleSubsystem = Standard_False;
+// indicates scripted session (-f / -c options) that will exit upon completion,
+// to be set to True in Draw_Appli() before Init_Appli()
+Standard_EXPORT Standard_Boolean Draw_IsScriptedRun = Standard_False;
 HWND Draw_Window::hWndClientMDI = 0;
 
 //! Initialized GDI+ once.
@@ -1791,6 +1794,7 @@ void Draw_Window::SelectNoWait (HANDLE& theWindow,
 \*--------------------------------------------------------*/
 
 static DWORD WINAPI tkLoop (LPVOID theThreadParameter);
+static void initTclInterpretor();
 #ifdef _TK
 static Tk_Window mainWindow;
 #endif
@@ -1813,38 +1817,47 @@ Standard_Boolean Init_Appli(HINSTANCE hInst,
 
   dwMainThreadId = GetCurrentThreadId();
 
-  //necessary for normal Tk operation
-  hThread = CreateThread (NULL,       // no security attributes
-                          0,          // use default stack size
-                          tkLoop,     // thread function
-                          NULL,       // no thread function argument
-                          0,          // use default creation flags
-                          &IDThread);
-  if (!hThread) {
-    std::cout << "Failed to create Tcl/Tk main loop thread. Switching to batch mode..." << std::endl;
-    Draw_Batch = Standard_True;
-    Draw_Interpretor& aCommands = Draw::GetInterpretor();
-    aCommands.Init();
-    Tcl_Interp *interp = aCommands.Interp();
-    Tcl_Init(interp);
-#ifdef _TK
-    try {
-      OCC_CATCH_SIGNALS
-      Tk_Init(interp);
-    } catch  (Standard_Failure& anExcept) {
-      std::cout << "Failed to initialize Tk: " << anExcept.GetMessageString() << std::endl;
+  if (Draw_IsScriptedRun)
+  {
+    // scripted session will be processed by the main thread;
+    // the Tcl/Tk loop thread is not needed
+    initTclInterpretor();
+  }
+  else
+  {
+    //necessary for normal Tk operation
+    hThread = CreateThread (NULL,       // no security attributes
+                            0,          // use default stack size
+                            tkLoop,     // thread function
+                            NULL,       // no thread function argument
+                            0,          // use default creation flags
+                            &IDThread);
+    if (!hThread) {
+      std::cout << "Failed to create Tcl/Tk main loop thread. Switching to batch mode..." << std::endl;
+      Draw_Batch = Standard_True;
+      Draw_Interpretor& aCommands = Draw::GetInterpretor();
+      aCommands.Init();
+      Tcl_Interp *interp = aCommands.Interp();
+      Tcl_Init(interp);
+  #ifdef _TK
+      try {
+        OCC_CATCH_SIGNALS
+        Tk_Init(interp);
+      } catch  (Standard_Failure& anExcept) {
+        std::cout << "Failed to initialize Tk: " << anExcept.GetMessageString() << std::endl;
+      }
+
+      Tcl_StaticPackage(interp, "Tk", Tk_Init, (Tcl_PackageInitProc *) NULL);
+  #endif
+      //since the main Tcl/Tk loop wasn't created --> switch to batch mode
+      return Standard_False;
     }
 
-    Tcl_StaticPackage(interp, "Tk", Tk_Init, (Tcl_PackageInitProc *) NULL);
-#endif
-    //since the main Tcl/Tk loop wasn't created --> switch to batch mode
-    return Standard_False;
-  }
-
-  // san - 06/08/2002 - Time for tkLoop to start; Tk fails to initialize otherwise
-  while (!isTkLoopStarted)
-  {
-    Sleep (10);
+    // san - 06/08/2002 - Time for tkLoop to start; Tk fails to initialize otherwise
+    while (!isTkLoopStarted)
+    {
+      Sleep (10);
+    }
   }
 
   // Saving of window classes
@@ -2037,19 +2050,15 @@ static void ResetStdChannel (int type)
 }
 
 /*--------------------------------------------------------*\
-|  tkLoop: implements Tk_Main()-like behaviour in a separate thread
+|  initTclInterpretor: initializes Tcl interpretor for the main loop
 \*--------------------------------------------------------*/
-static DWORD WINAPI tkLoop (const LPVOID theThreadParameter)
+static void initTclInterpretor()
 {
-  OSD_Thread::SetCurrentName("occt:draw::tkLoop");
+  Tcl_CreateExitHandler (exitProc, 0);
 
-  (void)theThreadParameter;
-  Tcl_CreateExitHandler(exitProc, 0);
-  
   Draw_Interpretor& aCommands = Draw::GetInterpretor();
   aCommands.Init();
-  Tcl_Interp* interp = aCommands.Interp();
-  Tcl_Init (interp);
+  Tcl_Init (aCommands.Interp());
 
   // Work-around against issue with Tcl standard channels on Windows.
   // These channels by default use OS handles owned by the system which
@@ -2064,8 +2073,8 @@ static DWORD WINAPI tkLoop (const LPVOID theThreadParameter)
   ResetStdChannel (TCL_STDERR);
 
 #if (TCL_MAJOR_VERSION > 8) || ((TCL_MAJOR_VERSION == 8) && (TCL_MINOR_VERSION >= 5))
-  // Plain Tcl (8.6.4+) initializes interpretor channels automatically, but 
-  // ActiveState Tcl (at least 8.6.4) does not seem to do that, so channels 
+  // Plain Tcl (8.6.4+) initializes interpretor channels automatically, but
+  // ActiveState Tcl (at least 8.6.4) does not seem to do that, so channels
   // need to be set into interpretor explicitly
   {
     Tcl_Channel aChannelIn  = Tcl_GetStdChannel (TCL_STDIN);
@@ -2085,6 +2094,18 @@ static DWORD WINAPI tkLoop (const LPVOID theThreadParameter)
     }
   }
 #endif
+}
+
+/*--------------------------------------------------------*\
+|  tkLoop: implements Tk_Main()-like behaviour in a separate thread
+\*--------------------------------------------------------*/
+static DWORD WINAPI tkLoop (const LPVOID theThreadParameter)
+{
+  OSD_Thread::SetCurrentName("occt:draw::tkLoop");
+
+  (void)theThreadParameter;
+  initTclInterpretor();
+  Tcl_Interp* interp = Draw::GetInterpretor().Interp();
 
 #ifdef _TK
   // initialize the Tk library if not in 'virtual windows' mode
