@@ -193,6 +193,20 @@ void Wasm_Window::SetSizeBacking (const Graphic3d_Vec2i& theSize)
 }
 
 // =======================================================================
+// function : SetSize
+// =======================================================================
+Standard_Boolean Wasm_Window::SetSize(Standard_Integer theWidth, Standard_Integer theHeight)
+{
+  Graphic3d_Vec2i aSize;
+  Size(aSize.x(), aSize.y());
+  if (aSize.x() == theWidth && aSize.y() == theHeight)
+    return false;
+
+  SetSizeBacking(Graphic3d_Vec2i(theWidth, theHeight));
+  return true;
+}
+
+// =======================================================================
 // function : InvalidateContent
 // purpose  :
 // =======================================================================

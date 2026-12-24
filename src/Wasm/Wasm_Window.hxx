@@ -104,6 +104,9 @@ public:
   //! Logical size of the element will be resized basing on DevicePixelRatio().
   Standard_EXPORT void SetSizeBacking (const Graphic3d_Vec2i& theSize);
 
+  //! Request resizing the window (size in the same units as Size() reports).
+  Standard_EXPORT virtual Standard_Boolean SetSize (Standard_Integer theWidth, Standard_Integer theHeight) Standard_OVERRIDE;
+
   //! Returns canvas id.
   const TCollection_AsciiString& CanvasId() const { return myCanvasId; }
 

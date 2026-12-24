@@ -7,9 +7,7 @@ Regression guard for SelectMgr_TriangularFrustumSet::OverlapsPoint / OverlapsBox
 }
 
 pload MODELING VISUALIZATION
-set vw 600
-set vh 400
-vinit View1 -height $vh -width $vw
+vinit View1
 
 box s1 1 1 1
 box s2 1 1 1

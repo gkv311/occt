@@ -87,6 +87,12 @@ public:
   Standard_EXPORT virtual void Size (Standard_Integer& theWidth,
                                      Standard_Integer& theHeight) const Standard_OVERRIDE;
 
+  //! Request moving the window (position in the same units as Position() reports).
+  Standard_EXPORT virtual Standard_Boolean SetPosition (Standard_Integer theX1, Standard_Integer theY1) Standard_OVERRIDE;
+
+  //! Request resizing the window (size in the same units as Size() reports).
+  Standard_EXPORT virtual Standard_Boolean SetSize (Standard_Integer theWidth, Standard_Integer theHeight) Standard_OVERRIDE;
+
   //! @return native Window handle
   Aspect_Drawable XWindow() const { return myXWindow; }
 

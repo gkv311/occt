@@ -85,7 +85,7 @@ public:
   //! Set the window position.
   //! @return true if position has been changed
   Standard_EXPORT Standard_Boolean SetPosition (Standard_Integer theX1,
-                                                Standard_Integer theY1);
+                                                Standard_Integer theY1) Standard_OVERRIDE;
 
   //! Set the window position.
   //! @return true if position has been changed
@@ -102,8 +102,8 @@ public:
 
   //! Set the window size.
   //! @return true if size has been changed
-  Standard_EXPORT Standard_Boolean SetSize (const Standard_Integer theWidth,
-                                            const Standard_Integer theHeight);
+  Standard_EXPORT Standard_Boolean SetSize(Standard_Integer theWidth,
+                                           Standard_Integer theHeight) Standard_OVERRIDE;
 
 protected:
 

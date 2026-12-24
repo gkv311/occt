@@ -15,6 +15,7 @@
 #define Wayland_DisplayConnection_HeaderFile
 
 #include <Aspect_DisplayConnection.hxx>
+#include <NCollection_Vec2.hxx>
 
 #include <memory>
 #include <vector>
@@ -120,8 +121,35 @@ public:
     return 1;
   }
 
+  //! Return cached size of specified output in physical units.
+  NCollection_Vec2<int32_t> GetOutputSize(const wl_output* theOutput) const
+  {
+    for (const WlOutputInfo& anOutput : myWlOutputs)
+    {
+      if (anOutput.Output == theOutput)
+        return anOutput.Size;
+    }
+    return NCollection_Vec2<int32_t>();
+  }
+
   //! Return first output.
   wl_output* GetFirstOutput() const { return !myWlOutputs.empty() ? myWlOutputs[0].Output : nullptr; }
+
+  //! Return (default) screen resolution.
+  NCollection_Vec2<int> ScreenResolution() const
+  {
+    return !myWlOutputs.empty()
+         ? NCollection_Vec2<int>(myWlOutputs.front().Size)
+         : NCollection_Vec2<int>();
+  }
+
+  //! Return (default) screen scale.
+  Standard_Real ScreenScale() const
+  {
+    return !myWlOutputs.empty()
+          ? Standard_Real(myWlOutputs.front().Scale)
+          : 1.0;
+  }
 
   //! Load and sets main cursor surface.
   Standard_EXPORT void SetWlMainCursor(wl_pointer* thePointer, uint32_t theSerial, double theScale);
@@ -149,6 +177,8 @@ private:
   struct WlOutputInfo
   {
     wl_output* Output = nullptr;
+    NCollection_Vec2<int32_t> Position; //!< position within the global compositor space
+    NCollection_Vec2<int32_t> Size;     //!< size in hardware units
     int32_t    Scale  = 1;
   };
   std::vector<WlOutputInfo> myWlOutputs;

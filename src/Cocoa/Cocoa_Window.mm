@@ -93,12 +93,46 @@ static Standard_Integer getScreenBottom()
 #else
   @interface NSView (NSViewOcctAdditions)
   - (void )invalidateContentOcct: (id )theSender;
+  - (void )moveOcct: (id )theSender;
+  - (void )resizeOcct: (id )theSender;
   @end
   @implementation NSView (NSViewOcctAdditions)
   - (void )invalidateContentOcct: (id )theSender
   {
     (void )theSender;
     [self setNeedsDisplay: YES];
+  }
+  - (void )moveOcct: (id )theSender
+  {
+    if (![theSender isKindOfClass: [NSValue class]])
+      return;
+
+    const NSPoint aPntRequested = [(NSValue* )theSender pointValue];
+    NSWindow* aWindow = [self window];
+    if (aWindow == nullptr)
+      return;
+
+    const CGRect aWinRect = [aWindow frame];
+    // this mirrors Cocoa_Window::Position() - convert requested point from backing store units
+    const CGPoint aPntRequestedUp = [self convertPointFromBacking: CGPointMake (aPntRequested.x, aPntRequested.y)];
+    const CGFloat aNewOriginY = getScreenBottom() - aPntRequestedUp.y - aWinRect.size.height;
+    [aWindow setFrameOrigin: CGPointMake (aPntRequestedUp.x, aNewOriginY)];
+  }
+  - (void )resizeOcct: (id )theSender
+  {
+    if (![theSender isKindOfClass: [NSValue class]])
+      return;
+
+    const NSSize aSizeRequested = [(NSValue* )theSender sizeValue];
+    NSWindow* aWindow = [self window];
+    if (aWindow == nullptr
+    ||  aSizeRequested.width  <= 0
+    ||  aSizeRequested.height <= 0)
+      return;
+
+    // Size() reports content size in backing store units
+    const NSSize aSizePoints = [self convertSizeFromBacking: aSizeRequested];
+    [aWindow setContentSize: aSizePoints];
   }
   @end
 #endif
@@ -475,6 +509,79 @@ void Cocoa_Window::Size (Standard_Integer& theWidth,
 #endif
   theWidth  = (Standard_Integer )aBackSize.width;
   theHeight = (Standard_Integer )aBackSize.height;
+}
+
+// =======================================================================
+// function : SetPosition
+// =======================================================================
+Standard_Boolean Cocoa_Window::SetPosition(Standard_Integer theX1, Standard_Integer theY1)
+{
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+  (void )theX1, (void )theY1;
+  return false;
+#else
+  if (myHView == nullptr || IsVirtual())
+  {
+    if (myXLeft == theX1 && myYTop == theY1)
+      return false;
+
+    const Standard_Integer aDx = theX1 - myXLeft;
+    const Standard_Integer aDy = theY1 - myYTop;
+    myXLeft   += aDx;
+    myXRight  += aDx;
+    myYTop    += aDy;
+    myYBottom += aDy;
+    return true;
+  }
+
+  Graphic3d_Vec2i aTopLeft, aBotRight;
+  Position (aTopLeft.x(), aTopLeft.y(), aBotRight.x(), aBotRight.y());
+  if (aTopLeft.x() == theX1
+   && aTopLeft.y() == theY1)
+    return false;
+
+  Cocoa_LocalPool aLocalPool;
+  const NSPoint aPntRequested = NSMakePoint (float(theX1), float(theY1));
+  [myHView performSelectorOnMainThread: @selector(moveOcct:)
+                            withObject: [NSValue valueWithPoint: aPntRequested]
+                         waitUntilDone: NO];
+  return true;
+#endif
+}
+
+// =======================================================================
+// function : SetSize
+// =======================================================================
+Standard_Boolean Cocoa_Window::SetSize(Standard_Integer theWidth, Standard_Integer theHeight)
+{
+  if (theWidth <= 0 || theHeight <= 0)
+    return false;
+
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+  return false;
+#else
+  if (myHView == nullptr || IsVirtual())
+  {
+    if (myXRight - myXLeft == theWidth
+     && myYBottom - myYTop == theHeight)
+      return false;
+
+    myXRight  = myXLeft + theWidth;
+    myYBottom = myYTop + theHeight;
+    return true;
+  }
+
+  const Graphic3d_Vec2i aSize = Dimensions();
+  if (aSize.x() == theWidth && aSize.y() == theHeight)
+    return false;
+
+  Cocoa_LocalPool aLocalPool;
+  const NSSize aSizeRequested = NSMakeSize(float(theWidth), float(theHeight));
+  [myHView performSelectorOnMainThread: @selector(resizeOcct:)
+                            withObject: [NSValue valueWithSize: aSizeRequested]
+                         waitUntilDone: NO];
+  return true;
+#endif
 }
 
 // =======================================================================
