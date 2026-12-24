@@ -1,0 +1,62 @@
+puts {
+# =============================================================================
+# vreadpixel - rectangular region, -u8 byte output and -rows formatting
+# =============================================================================
+}
+
+pload VISUALIZATION
+vclear
+vclose ALL
+vinit View1 -width 400 -height 400
+vbackground -color RED
+vrepaint
+
+# single pixel output for scripting is unchanged
+set aPixel [vreadpixel 200 200 rgb]
+if {[llength $aPixel] != 3} { puts "Error: unexpected number of components [llength $aPixel]" }
+if {[lindex $aPixel 0] < 0.99 || [lindex $aPixel 1] > 0.001 || [lindex $aPixel 2] > 0.001} {
+  puts "Error: unexpected background color [lindex $aPixel]"
+}
+
+# rectangular region on uniform background - all pixels should match the single pixel value
+set aRegion [vreadpixel 150 150 200 200 rgb]
+if {[llength $aRegion] != [expr 51 * 51 * 3]} { puts "Error: unexpected region size [llength $aRegion]" }
+set isUniform 1
+foreach {aR aG aB} $aRegion {
+  if {[expr abs($aR - [lindex $aPixel 0])] > 1.e-5
+   || [expr abs($aG - [lindex $aPixel 1])] > 1.e-5
+   || [expr abs($aB - [lindex $aPixel 2])] > 1.e-5} {
+    set isUniform 0
+  }
+}
+if {!$isUniform} { puts "Error: region is not uniform on uniform background" }
+
+# -u8 should return color components as integers 0..255 (sRGB bytes)
+set aU8 [vreadpixel 200 200 rgb -u8]
+if {$aU8 != "255 0 0"} { puts "Error: -u8 output '$aU8' is not '255 0 0'" }
+
+# -name and -hex flags work for a region
+set aNames [vreadpixel 150 150 151 151 rgb name]
+if {[llength $aNames] != 4} { puts "Error: unexpected region size for names [llength $aNames]" }
+foreach aName $aNames {
+  if {$aName != "RED"} { puts "Error: unexpected color name '$aName'" }
+}
+
+# -rows output is formatted by rows
+set aPrint [vreadpixel 150 150 160 160 rgb -hex -rows]
+set aRows [split $aPrint "\n"]
+if {[llength $aRows] != 11} { puts "Error: unexpected number of printed rows [llength $aRows]" }
+
+# region extending beyond view bounds is clipped, not rejected
+set aClamped [vreadpixel -100 -100 100 100 rgb]
+if {[llength $aClamped] != [expr 101 * 101 * 3]} {
+  puts "Error: unexpected clipped region size [llength $aClamped]"
+}
+
+# checkcolor on uniform background
+if {[checkcolor 200 200 1 0 0] != 1} { puts "Error: checkcolor failed on uniform background" }
+# _checkpoint directly (neighborhood query in a single region read)
+if {[_checkpoint 200 200 100000 0 0] != 1} { puts "Error: _checkpoint failed to find matching color nearby" }
+if {[_checkpoint 200 200 0 0 100000] != 0} { puts "Error: _checkpoint found color that does not exist nearby" }
+
+vdump $imagedir/${casename}.png

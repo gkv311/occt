@@ -44,7 +44,7 @@ proc checkcolor { coord_x coord_y rd_get gr_get bl_get } {
     set color ""
     catch { [set color "[vreadpixel ${coord_x} ${coord_y} rgb]"] }
     if {"$color" == ""} {
-      puts "Error : Pixel coordinates (${position_x}; ${position_y}) are out of view"
+      puts "Error : Pixel coordinates (${coord_x}; ${coord_y}) are out of view"
     }
     set rd [lindex $color 0]
     set gr [lindex $color 1]
@@ -108,57 +108,43 @@ proc checkcolor { coord_x coord_y rd_get gr_get bl_get } {
 
 # Procedure to check color in the point near default coordinate
 proc _checkpoint {coord_x coord_y rd_ch gr_ch bl_ch} {
-    set x_start [expr ${coord_x} - 2]
-    set y_start [expr ${coord_y} - 2]
+    # read 6x6 neighborhood around the default coordinate in a single query
+    set aColors ""
+    catch { set aColors [vreadpixel [expr {$coord_x - 2}] [expr {$coord_y - 2}] \
+                                    [expr {$coord_x + 3}] [expr {$coord_y + 3}] rgb] }
     set mistake 0
-    set i 0
-    while { $mistake != 1 && $i <= 5 } {
-      set j 0
-      while { $mistake != 1 && $j <= 5 } {
-          set position_x [expr ${x_start} + $j]
-          set position_y [expr ${y_start} + $i]
-          puts $position_x
-          puts $position_y
+    set nb_iter [expr {[llength $aColors] / 3}]
+    for { set i 0 } { $i < $nb_iter } { incr i } {
+        set rd [lindex $aColors [expr {$i * 3 + 0}]]
+        set gr [lindex $aColors [expr {$i * 3 + 1}]]
+        set bl [lindex $aColors [expr {$i * 3 + 2}]]
+        set rd_int [expr int($rd * 1.e+05)]
+        set gr_int [expr int($gr * 1.e+05)]
+        set bl_int [expr int($bl * 1.e+05)]
 
-          set color ""
-          catch { [set color "[vreadpixel ${position_x} ${position_y} rgb]"] }
-          if {"$color" == ""} {
-            puts "Warning : Pixel coordinates (${position_x}; ${position_y}) are out of view"
-            incr j
-            continue
-          }
-          set rd [lindex $color 0]
-          set gr [lindex $color 1]
-          set bl [lindex $color 2]
-          set rd_int [expr int($rd * 1.e+05)]
-          set gr_int [expr int($gr * 1.e+05)]
-          set bl_int [expr int($bl * 1.e+05)]
+        if { $rd_ch != 0 } {
+          set tol_rd [expr abs($rd_ch - $rd_int)/$rd_ch]
+        } else {
+          set tol_rd $rd_int
+        }
+        if { $gr_ch != 0 } {
+          set tol_gr [expr abs($gr_ch - $gr_int)/$gr_ch]
+        } else {
+          set tol_gr $gr_int
+        }
+        if { $bl_ch != 0 } {
+          set tol_bl [expr abs($bl_ch - $bl_int)/$bl_ch]
+        } else {
+          set tol_bl $bl_int
+        }
 
-          if { $rd_ch != 0 } {
-            set tol_rd [expr abs($rd_ch - $rd_int)/$rd_ch]
-          } else {
-            set tol_rd $rd_int
-          }
-          if { $gr_ch != 0 } {
-            set tol_gr [expr abs($gr_ch - $gr_int)/$gr_ch]
-          } else {
-            set tol_gr $gr_int
-          }
-          if { $bl_ch != 0 } {
-            set tol_bl [expr abs($bl_ch - $bl_int)/$bl_ch]
-          } else {
-            set tol_bl $bl_int
-          }
-
-          if { $tol_rd > 0.2 || $tol_gr > 0.2 || $tol_bl > 0.2 } {
-            puts "Warning : Point with true color was not found near default coordinates"
-            set mistake 0
-          } else {
-            set mistake 1
-          }
-          incr j
-      }
-      incr i
+        if { $tol_rd <= 0.2 && $tol_gr <= 0.2 && $tol_bl <= 0.2 } {
+          set mistake 1
+          break
+        }
+    }
+    if { $mistake != 1 } {
+        puts "Warning : Point with true color was not found near default coordinates"
     }
     return $mistake
 }
