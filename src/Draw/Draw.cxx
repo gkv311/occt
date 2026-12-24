@@ -41,6 +41,10 @@
 #include <Standard_WarningDisableFunctionCast.hxx>
 
 extern Standard_Boolean Draw_ParseFailed;
+#ifdef _WIN32
+extern Standard_Boolean Draw_IsConsoleSubsystem;
+extern Standard_Boolean Draw_IsScriptedRun;
+#endif
 
 Standard_EXPORT Draw_Viewer dout;
 Standard_EXPORT Standard_Boolean Draw_Batch = Standard_False;
@@ -71,7 +75,7 @@ Standard_EXPORT Standard_Boolean Draw_Interprete(const char* command);
 static void interpreteTclCommand (const TCollection_AsciiString& theCmd)
 {
 #ifdef _WIN32
-  if (!Draw_Batch)
+  if (!Draw_Batch && !Draw_IsScriptedRun)
   {
     try
     {
@@ -403,11 +407,18 @@ void Draw_Appli(int argc, char** argv, const FDraw_InitAppli Draw_InitAppli)
 #endif
 
   if (!Draw_Batch)
+  {
 #ifdef _WIN32
+    // scripted session is processed by the main thread like in batch mode,
+    // without creating the Tcl/Tk loop thread
+    Draw_IsScriptedRun = Draw_IsConsoleSubsystem
+                      && !isInteractiveForced
+                      && (!aRunFile.IsEmpty() || !aCommand.IsEmpty());
     Draw_Batch=!Init_Appli(hInst, hPrevInst, nShow, hWnd);
 #else
     Draw_Batch=!Init_Appli();
 #endif
+  }
   else
   {
     std::cout << "DRAW is running in batch mode" << std::endl;
@@ -532,7 +543,7 @@ void Draw_Appli(int argc, char** argv, const FDraw_InitAppli Draw_InitAppli)
   if (!aCommand.IsEmpty())
   {
 #ifdef _WIN32
-    if (!Draw_Batch)
+    if (!Draw_Batch && !Draw_IsScriptedRun)
     {
       // on Windows except batch mode, commands are executed in separate thread
       while (console_semaphore == HAS_CONSOLE_COMMAND) Sleep(10);
