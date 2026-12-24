@@ -6056,16 +6056,21 @@ static int VReadPixel (Draw_Interpretor& theDI,
   else if (theArgNb < 3)
   {
     Message::SendFail() << "Syntax error: wrong number of arguments.\n"
-                        << "Usage: " << theArgVec[0] << " xPixel yPixel [{rgb|rgba|depth|hls|rgbf|rgbaf}=rgba] [name]";
+                        << "Usage: " << theArgVec[0] << " xPixel yPixel [xPixel2 yPixel2] [{rgb|rgba|depth|hls|rgbf|rgbaf}=rgba] [name]";
     return 1;
   }
 
   Image_Format         aFormat     = Image_Format_RGBA;
   Graphic3d_BufferType aBufferType = Graphic3d_BT_RGBA;
 
-  bool toShowName = false, toShowHls = false, toShowHex = false, toShow_sRGB = false;
+  bool toShowName = false, toShowHls = false, toShowHex = false, toShowU8 = false, toShow_sRGB = false;
+  bool toPrintRows = false;
   bool toConvertToBacking = true;
-  for (Standard_Integer anIter = 3; anIter < theArgNb; ++anIter)
+  // rectangular region between two corner pixels instead of a single pixel
+  const bool isRegion = theArgNb >= 5
+                     && TCollection_AsciiString (theArgVec[3]).IsIntegerValue()
+                     && TCollection_AsciiString (theArgVec[4]).IsIntegerValue();
+  for (Standard_Integer anIter = isRegion ? 5 : 3; anIter < theArgNb; ++anIter)
   {
     TCollection_AsciiString aParam (theArgVec[anIter]);
     aParam.LowerCase();
@@ -6122,6 +6127,14 @@ static int VReadPixel (Draw_Interpretor& theDI,
     {
       toShowHex = Standard_True;
     }
+    else if (aParam == "-u8")
+    {
+      toShowU8 = Standard_True;
+    }
+    else if (aParam == "-rows")
+    {
+      toPrintRows = Standard_True;
+    }
     else if (aParam == "-dip" || aParam == "-dp")
     {
       toConvertToBacking = Draw::ParseOnOffIterator (theArgNb, theArgVec, anIter);
@@ -6136,19 +6149,57 @@ static int VReadPixel (Draw_Interpretor& theDI,
       return 1;
     }
   }
+  if (toShowU8
+   && (toShowHls
+    || aFormat == Image_Format_RGBF
+    || aFormat == Image_Format_RGBAF
+    || aBufferType == Graphic3d_BT_Depth))
+  {
+    Message::SendFail("Syntax error: -u8 is not supported for floating point/hls/depth output");
+    return 1;
+  }
 
   Standard_Integer anX = Draw::Atoi (theArgVec[1]);
   Standard_Integer anY = Draw::Atoi (theArgVec[2]);
+  Standard_Integer anX2 = anX;
+  Standard_Integer anY2 = anY;
+  if (isRegion)
+  {
+    anX2 = Draw::Atoi(theArgVec[3]);
+    anY2 = Draw::Atoi(theArgVec[4]);
+  }
   if (toConvertToBacking)
   {
     Graphic3d_Vec2d aPos = aView->Window()->ConvertPointToBacking (Graphic3d_Vec2d (anX, anY));
     anX = (int )Round (aPos.x());
     anY = (int )Round (aPos.y());
+    if (isRegion)
+    {
+      aPos = aView->Window()->ConvertPointToBacking(Graphic3d_Vec2d(anX2, anY2));
+      anX2 = (int )Round(aPos.x());
+      anY2 = (int )Round(aPos.y());
+    }
   }
 
   Standard_Integer aWidth = 0, aHeight = 0;
   aView->Window()->Size (aWidth, aHeight);
-  if (anX < 0 || anX >= aWidth || anY < 0 || anY > aHeight)
+  if (isRegion)
+  {
+    if (anX > anX2) { Standard_Integer aTmp = anX; anX = anX2; anX2 = aTmp; }
+    if (anY > anY2) { Standard_Integer aTmp = anY; anY = anY2; anY2 = aTmp; }
+    const Standard_Integer anX1Init = anX, anY1Init = anY, anX2Init = anX2, anY2Init = anY2;
+    anX  = Max(anX,  0);
+    anY  = Max(anY,  0);
+    anX2 = Min(anX2, aWidth - 1);
+    anY2 = Min(anY2, aHeight - 1);
+    if (anX > anX2 || anY > anY2)
+    {
+      Message::SendFail() << "Error: pixel region (" << anX1Init << "; " << anY1Init << ")-(" << anX2Init << "; " << anY2Init << ")"
+                          << " is out of view (" << aWidth << " x " << aHeight << ")";
+      return 1;
+    }
+  }
+  else if (anX < 0 || anX >= aWidth || anY < 0 || anY >= aHeight)
   {
     Message::SendFail() << "Error: pixel coordinates (" << anX << "; " << anY << ")"
                         << " are out of view (" << aWidth << " x " << aHeight << ")";
@@ -6177,63 +6228,129 @@ static int VReadPixel (Draw_Interpretor& theDI,
   }
   theDI.Reset();
 
-  Quantity_ColorRGBA aColor = anImage.PixelColor (anX, anY, true);
-  if (toShowName)
+  // compact float formatting for human-readable output
+  auto anOutputFloat = [&](double theValue)
   {
-    if (aBufferType == Graphic3d_BT_RGBA)
+    if (toPrintRows)
     {
-      theDI << Quantity_Color::StringName (aColor.GetRGB().Name()) << " " << aColor.Alpha();
+      char aBuf[16];
+      Snprintf(aBuf, sizeof(aBuf), "%.4g", theValue);
+      theDI << aBuf;
     }
     else
     {
-      theDI << Quantity_Color::StringName (aColor.GetRGB().Name());
+      theDI << theValue;
     }
-  }
-  else if (toShowHex)
+  };
+
+  // output a single pixel value
+  auto anOutputPixel = [&](const Quantity_ColorRGBA& theColor)
   {
-    if (aBufferType == Graphic3d_BT_RGBA)
+    if (toShowName)
     {
-      theDI << Quantity_ColorRGBA::ColorToHex (aColor);
+      if (aBufferType == Graphic3d_BT_RGBA)
+      {
+        theDI << Quantity_Color::StringName(theColor.GetRGB().Name()) << " " << theColor.Alpha();
+      }
+      else
+      {
+        theDI << Quantity_Color::StringName(theColor.GetRGB().Name());
+      }
+    }
+    else if (toShowHex)
+    {
+      if (aBufferType == Graphic3d_BT_RGBA)
+      {
+        theDI << Quantity_ColorRGBA::ColorToHex(theColor);
+      }
+      else
+      {
+        theDI << Quantity_Color::ColorToHex(theColor.GetRGB());
+      }
     }
     else
     {
-      theDI << Quantity_Color::ColorToHex (aColor.GetRGB());
+      switch (aBufferType)
+      {
+        default:
+        case Graphic3d_BT_RGB:
+        {
+          if (toShowU8)
+          {
+            const Graphic3d_Vec4 anSRgb = Quantity_ColorRGBA::Convert_LinearRGB_To_sRGB((Graphic3d_Vec4 )theColor);
+            theDI << int(anSRgb.r() * 255.0f + 0.5f) << " "
+                  << int(anSRgb.g() * 255.0f + 0.5f) << " "
+                  << int(anSRgb.b() * 255.0f + 0.5f);
+          }
+          else if (toShowHls)
+          {
+            anOutputFloat(theColor.GetRGB().Hue()); theDI << " ";
+            anOutputFloat(theColor.GetRGB().Light()); theDI << " ";
+            anOutputFloat(theColor.GetRGB().Saturation());
+          }
+          else if (toShow_sRGB)
+          {
+            const Graphic3d_Vec4 aColor_sRGB = Quantity_ColorRGBA::Convert_LinearRGB_To_sRGB ((Graphic3d_Vec4 )theColor);
+            anOutputFloat(aColor_sRGB.r()); theDI << " ";
+            anOutputFloat(aColor_sRGB.g()); theDI << " ";
+            anOutputFloat(aColor_sRGB.b());
+          }
+          else
+          {
+            anOutputFloat(theColor.GetRGB().Red()); theDI << " ";
+            anOutputFloat(theColor.GetRGB().Green()); theDI << " ";
+            anOutputFloat(theColor.GetRGB().Blue());
+          }
+          break;
+        }
+        case Graphic3d_BT_RGBA:
+        {
+          const Graphic3d_Vec4 aVec4 = (toShow_sRGB || toShowU8)
+                                     ? Quantity_ColorRGBA::Convert_LinearRGB_To_sRGB ((Graphic3d_Vec4 )theColor)
+                                     : (Graphic3d_Vec4 )theColor;
+          if (toShowU8)
+          {
+            theDI << int(aVec4.r() * 255.0f + 0.5f) << " "
+                  << int(aVec4.g() * 255.0f + 0.5f) << " "
+                  << int(aVec4.b() * 255.0f + 0.5f) << " "
+                  << int(aVec4.a() * 255.0f + 0.5f);
+          }
+          else
+          {
+            anOutputFloat(aVec4.r()); theDI << " ";
+            anOutputFloat(aVec4.g()); theDI << " ";
+            anOutputFloat(aVec4.b()); theDI << " ";
+            anOutputFloat(aVec4.a());
+          }
+          break;
+        }
+        case Graphic3d_BT_Depth:
+        {
+          anOutputFloat(theColor.GetRGB().Red());
+          break;
+        }
+      }
+    }
+  };
+
+  if (isRegion)
+  {
+    for (Standard_Integer aY = anY; aY <= anY2; ++aY)
+    {
+      if (toPrintRows && aY != anY)
+        theDI << "\n";
+
+      for (Standard_Integer aX = anX; aX <= anX2; ++aX)
+      {
+        anOutputPixel(anImage.PixelColor(aX, aY, true));
+        if (aY != anY2 || aX != anX2)
+          theDI << " ";
+      }
     }
   }
   else
   {
-    switch (aBufferType)
-    {
-      default:
-      case Graphic3d_BT_RGB:
-      {
-        if (toShowHls)
-        {
-          theDI << aColor.GetRGB().Hue() << " " << aColor.GetRGB().Light() << " " << aColor.GetRGB().Saturation();
-        }
-        else if (toShow_sRGB)
-        {
-          const Graphic3d_Vec4 aColor_sRGB = Quantity_ColorRGBA::Convert_LinearRGB_To_sRGB ((Graphic3d_Vec4 )aColor);
-          theDI << aColor_sRGB.r() << " " << aColor_sRGB.g() << " " << aColor_sRGB.b();
-        }
-        else
-        {
-          theDI << aColor.GetRGB().Red() << " " << aColor.GetRGB().Green() << " " << aColor.GetRGB().Blue();
-        }
-        break;
-      }
-      case Graphic3d_BT_RGBA:
-      {
-        const Graphic3d_Vec4 aVec4 = toShow_sRGB ? Quantity_ColorRGBA::Convert_LinearRGB_To_sRGB ((Graphic3d_Vec4 )aColor) : (Graphic3d_Vec4 )aColor;
-        theDI << aVec4.r() << " " << aVec4.g() << " " << aVec4.b() << " " << aVec4.a();
-        break;
-      }
-      case Graphic3d_BT_Depth:
-      {
-        theDI << aColor.GetRGB().Red();
-        break;
-      }
-    }
+    anOutputPixel(anImage.PixelColor(anX, anY, true));
   }
 
   return 0;
@@ -15206,11 +15323,15 @@ with f option returns free memory in bytes.
 )" /* [vmemgpu] */);
 
   addCmd ("vreadpixel", VReadPixel, /* [vreadpixel] */ R"(
-vreadpixel xPixel yPixel [{rgb|rgba|sRGB|sRGBa|depth|hls|rgbf|rgbaf}=rgba] [-name|-hex]
-           [-px|-dip]=-dip
-Read pixel value for active view.
+vreadpixel xPixel yPixel [xPixel2 yPixel2]
+           [{rgb|rgba|sRGB|sRGBa|depth|hls|rgbf|rgbaf}=rgba] [-name|-hex|-u8]
+           [-px|-dip]=-dip [-rows]
+Read pixel value for active view, or rectangular region between two corner
+pixels (clipped to view bounds) returned as a list ordered by rows.
  -px    specify position in backing pixels;
  -dip   specify position in device-independent pixels (default).
+ -u8    return color as integer components 0..255 (sRGB space);
+ -rows  print range of value row-by-row instead of a single-line list.
 )" /* [vreadpixel] */);
 
   addCmd ("imagediff", VDiffImage, /* [imagediff] */ R"(
