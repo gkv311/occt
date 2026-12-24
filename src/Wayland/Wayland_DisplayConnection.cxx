@@ -172,9 +172,34 @@ void Wayland_DisplayConnection::Init(Aspect_XDisplay* theDisplay,
 
         static const wl_output_listener anOutListener =
         {
-          .geometry = [](void* , wl_output* , int32_t , int32_t , int32_t , int32_t , int32_t ,
-                         const char* , const char* , int32_t ) {},
-          .mode = [](void* , wl_output* , uint32_t , int32_t , int32_t , int32_t ) {},
+          .geometry = [](void* theGeomData, wl_output* theOutput, int32_t theX, int32_t theY, int32_t , int32_t , int32_t ,
+                         const char* , const char* , int32_t )
+          {
+            Wayland_DisplayConnection* aGeomThis = (Wayland_DisplayConnection*)theGeomData;
+            for (WlOutputInfo& aGeomOutput : aGeomThis->myWlOutputs)
+            {
+              if (aGeomOutput.Output == theOutput)
+              {
+                aGeomOutput.Position.SetValues(theX, theY);
+                break;
+              }
+            }
+          },
+          .mode = [](void* theModeData, wl_output* theOutput, uint32_t theFlags, int32_t theWidth, int32_t theHeight, int32_t )
+          {
+            if ((theFlags & WL_OUTPUT_MODE_CURRENT) == 0)
+              return;
+
+            Wayland_DisplayConnection* aModeThis = (Wayland_DisplayConnection*)theModeData;
+            for (WlOutputInfo& aModeOutput : aModeThis->myWlOutputs)
+            {
+              if (aModeOutput.Output == theOutput)
+              {
+                aModeOutput.Size.SetValues(theWidth, theHeight);
+                break;
+              }
+            }
+          },
           .done = [](void* , wl_output* ) {},
           .scale = [](void* theScaleData, wl_output* theOutput, int32_t theFactor)
           {

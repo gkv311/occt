@@ -129,6 +129,12 @@ public:
   //! Returns The Window SIZE in PIXEL
   Standard_EXPORT virtual void Size (Standard_Integer& Width, Standard_Integer& Height) const Standard_OVERRIDE;
 
+  //! Request moving the window (position in the same units as Position() reports).
+  Standard_EXPORT virtual Standard_Boolean SetPosition (Standard_Integer theX1, Standard_Integer theY1) Standard_OVERRIDE;
+
+  //! Request resizing the window (size in the same units as Size() reports).
+  Standard_EXPORT virtual Standard_Boolean SetSize (Standard_Integer theWidth, Standard_Integer theHeight) Standard_OVERRIDE;
+
   //! Return device pixel ratio.
   Standard_EXPORT virtual Standard_Real DevicePixelRatio() const Standard_OVERRIDE;
 

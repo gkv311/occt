@@ -639,9 +639,18 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
   Graphic3d_Vec2i aScreenSize;
 #if defined(_WIN32)
   aScreenSize = WNT_Window::ScreenResolution();
-#elif defined(HAVE_XLIB)
+#elif defined(HAVE_XLIB) || defined(HAVE_WAYLAND)
+#if defined(HAVE_WAYLAND)
+  if (Handle(Wayland_DisplayConnection) aWayDispCon = Handle(Wayland_DisplayConnection)::DownCast(GetDisplayConnection()))
+  {
+    // pre-apply scale as window is created in logical units
+    aScreenSize = Graphic3d_Vec2i(Graphic3d_Vec2d(aWayDispCon->ScreenResolution()) / aWayDispCon->ScreenScale());
+  }
+#endif
+#if defined(HAVE_XLIB)
   if (Handle(Xw_DisplayConnection) anXDispCon = Handle(Xw_DisplayConnection)::DownCast(GetDisplayConnection()))
     aScreenSize = anXDispCon->ScreenResolution();
+#endif
 #elif defined(__APPLE__)
   aScreenSize = Cocoa_Window::ScreenResolution();
 #else
@@ -1088,6 +1097,98 @@ static int VDriver (Draw_Interpretor& theDi, Standard_Integer theArgsNb, const c
   return 0;
 }
 
+//! Apply geometry parameters -left/-top/-width/-height passed to vinit to an already existing view.
+static void applyVinitGeometry(const Handle(V3d_View)& theView,
+                               const ViewerTest_VinitParams& theParams)
+{
+  const bool toMove   = theParams.Offset.x() != 0 || theParams.Offset.y() != 0;
+  const bool toResize = theParams.Size.x()   != 0 || theParams.Size.y()   != 0;
+  if (theView.IsNull() || (!toMove && !toResize))
+    return;
+
+  const Handle(Aspect_Window)& aWindow = theView->Window();
+  if (aWindow.IsNull())
+    return;
+
+  if (theView->IsSubview())
+    return; // not handled for now
+
+  // convert parameters into pixels the same way as at view creation within ViewerTest::ViewerInit()
+  Graphic3d_Vec2i aScreenSize;
+  Standard_Real aScreenScale = 1.0;
+#if defined(_WIN32)
+  aScreenSize = WNT_Window::ScreenResolution();
+  if (!aWindow->IsVirtual() && Draw_DpiAware == 1)
+    aScreenScale = WNT_Window::GetScreenDevicePixelRatio();
+#elif defined(HAVE_XLIB) || defined(HAVE_WAYLAND)
+#if defined(HAVE_WAYLAND)
+  Handle(Wayland_DisplayConnection) aWayDispCon = Handle(Wayland_DisplayConnection)::DownCast(GetDisplayConnection());
+  if (!aWayDispCon.IsNull())
+  {
+    aScreenSize = aWayDispCon->ScreenResolution();
+    aScreenScale = aWayDispCon->ScreenScale();
+  }
+#endif
+#if defined(HAVE_XLIB)
+  if (Handle(Xw_DisplayConnection) anXDispCon = Handle(Xw_DisplayConnection)::DownCast(GetDisplayConnection()))
+    aScreenSize = anXDispCon->ScreenResolution();
+#endif
+#elif defined(__APPLE__)
+  aScreenSize = Cocoa_Window::ScreenResolution();
+#endif
+
+  Graphic3d_Vec2d aPxTopLeft = Graphic3d_Vec2d(aWindow->TopLeft());
+  Graphic3d_Vec2d aPxSize = Graphic3d_Vec2d(aWindow->Dimensions());
+  bool toRedraw = false;
+  if (toMove)
+  {
+    if (theParams.Offset.x() != 0)
+    {
+      aPxTopLeft.x() = theParams.Offset.x();
+      if (theParams.IsSizeInDips && Abs(aPxTopLeft.x()) > 1.0)
+        aPxTopLeft.x() *= aScreenScale;
+    }
+    if (theParams.Offset.y() != 0)
+    {
+      aPxTopLeft.y() = theParams.Offset.y();
+      if (theParams.IsSizeInDips && Abs(aPxTopLeft.y()) > 1.0)
+        aPxTopLeft.y() *= aScreenScale;
+    }
+
+    toRedraw = aWindow->SetPosition(int(aPxTopLeft.x()), int(aPxTopLeft.y())) || toRedraw;
+  }
+  if (toResize)
+  {
+    // Aspect_Window::Size()/SetSize() define size of a backing store
+    const Standard_Real aBackingScale = aWindow->DevicePixelRatio();
+    if (theParams.Size.x() != 0)
+    {
+      aPxSize.x() = theParams.Size.x();
+      if (aPxSize.x() <= 1.0 && aScreenSize.x() > 0)
+        aPxSize.x() = aPxSize.x() * double(aScreenSize.x()) * (aBackingScale / aScreenScale);
+      else if (theParams.IsSizeInDips && Abs(aPxSize.x()) > 1.0)
+        aPxSize.x() *= aBackingScale;
+    }
+    if (theParams.Size.y() != 0)
+    {
+      aPxSize.y() = theParams.Size.y();
+      if (aPxSize.y() <= 1.0 && aScreenSize.y() > 0)
+        aPxSize.y() = aPxSize.y() * double(aScreenSize.y()) * (aBackingScale / aScreenScale);
+      else if (theParams.IsSizeInDips && Abs(aPxSize.y()) > 1.0)
+        aPxSize.y() *= aBackingScale;
+    }
+
+    toRedraw = aWindow->SetSize(int(aPxSize.x()), int(aPxSize.y())) || toRedraw;
+  }
+
+  if (toRedraw)
+  {
+    aWindow->DoResize();
+    theView->MustBeResized();
+    theView->Invalidate();
+  }
+}
+
 //==============================================================================
 //function : Vinit
 //purpose  : Create the window viewer and initialize all the global variable
@@ -1317,6 +1418,7 @@ static int VInit (Draw_Interpretor& theDi, Standard_Integer theArgsNb, const cha
   ViewerTest_Names aViewNames (aParams.ViewName);
   if (ViewerTest_myViews.IsBound1 (aViewNames.GetViewName()))
   {
+    applyVinitGeometry(ViewerTest_myViews.Find1(aViewNames.GetViewName()), aParams);
     TCollection_AsciiString aCommand = TCollection_AsciiString ("vactivate ") + aViewNames.GetViewName();
     theDi.Eval (aCommand.ToCString());
     if (is2dMode != -1)
@@ -14982,6 +15084,9 @@ vinit [-name viewName] [-left leftPx] [-top topPx] [-width widthPx] [-height hei
       [-subview] [-parent OtherView] [-composer {0|1}]=0 [-margins DX DY]=0
 Creates new View window with specified name viewName.
 By default the new view is created in the viewer and in graphic driver shared with active view.
+If the view with the same name already exists, the view is just activated,
+while -left/-top/-width/-height parameters (when passed) are applied to the existing window -
+the window is moved/resized and the 3D View is redrawn if size has been changed.
  -name {driverName/viewerName/viewName | viewerName/viewName | viewName}
        if driverName isn't specified the driver will be shared with active view;
        if viewerName isn't specified the viewer will be shared with active view.
@@ -14989,7 +15094,7 @@ By default the new view is created in the viewer and in graphic driver shared wi
 
 Display name will be used within creation of graphic driver, when specified.
  -left,  -top    pixel position of left top corner of the window.
- -width, -height width and height of window respectively.
+ -width, -height width and height of window respectively; values within (0;1] are treated as a fraction of screen size.
  -cloneActive flag to copy camera and dimensions of active view.
  -exitOnClose when specified, closing the view will exit application.
  -closeOnEscape when specified, view will be closed on pressing Escape.
@@ -14997,6 +15102,7 @@ Display name will be used within creation of graphic driver, when specified.
  -subview create a subview within another view
  -2d_mode when on, view will not react on rotate scene events
  -dpiAware override dpi aware hint (Windows platform)
+Moving/resizing of existing window is not supported on Wayland and is best-effort on macOS.
 Additional commands for operations with views: vclose, vactivate, vviewlist.
 )" /* [vinit] */);
 

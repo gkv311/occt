@@ -114,6 +114,15 @@ public:
     theHeight = myBufferSize.y();
   }
 
+  //! Set the window size in backing store units (the same as returned by Size()).
+  //! Note that on Wayland the window size is controlled by the compositor and
+  //! the client cannot force resizing of the toplevel window -
+  //! the method resizes the window buffer, which normally leads to window resizing,
+  //! though the compositor may still override the new size (e.g. for a maximized or tiled window).
+  //! @return true if size has been changed
+  Standard_EXPORT Standard_Boolean SetSize(const Standard_Integer theWidth,
+                                           const Standard_Integer theHeight) Standard_OVERRIDE;
+
   //! @return native window handle - pointer to wl_egl_window
   virtual Aspect_Drawable NativeHandle() const Standard_OVERRIDE
   {

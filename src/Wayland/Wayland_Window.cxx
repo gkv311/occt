@@ -705,6 +705,33 @@ Aspect_TypeOfResize Wayland_Window::DoResize()
 }
 
 // =======================================================================
+// function : SetSize
+// =======================================================================
+Standard_Boolean Wayland_Window::SetSize(const Standard_Integer theWidth,
+                                         const Standard_Integer theHeight)
+{
+  if (theWidth <= 0 || theHeight <= 0)
+    return false;
+
+  if (myBufferSize == Graphic3d_Vec2i(theWidth, theHeight))
+    return false;
+
+  if (!myWlEglWindow || IsVirtual())
+  {
+    myBufferSize = Graphic3d_Vec2i(theWidth, theHeight);
+    return true;
+  }
+
+#if defined(HAVE_WAYLAND)
+  // for consistency of Size()/SetSize() API
+  const Graphic3d_Vec2i aNewLogicalSize((int)Round(theWidth / myDevicePixelRatio),
+                                       (int)Round(theHeight / myDevicePixelRatio));
+  performBufferResize(aNewLogicalSize.x(), aNewLogicalSize.y());
+#endif
+  return true;
+}
+
+// =======================================================================
 // function : SetTitle
 // purpose  :
 // =======================================================================

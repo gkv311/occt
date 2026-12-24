@@ -375,6 +375,101 @@ void Xw_Window::Size (Standard_Integer& theWidth,
 }
 
 // =======================================================================
+// function : SetPosition
+// =======================================================================
+Standard_Boolean Xw_Window::SetPosition (Standard_Integer theX1, Standard_Integer theY1)
+{
+  if (myXWindow == 0 || IsVirtual())
+  {
+    if (myXLeft == theX1 && myYTop == theY1)
+      return false;
+
+    const Standard_Integer aDx = theX1 - myXLeft;
+    const Standard_Integer aDy = theY1 - myYTop;
+    myXLeft   += aDx;
+    myXRight  += aDx;
+    myYTop    += aDy;
+    myYBottom += aDy;
+    return true;
+  }
+
+#if defined(HAVE_XLIB)
+  XFlush(myDisplay->GetDisplay());
+  XWindowAttributes aWinAttr = {};
+  XGetWindowAttributes(myDisplay->GetDisplay(), (Window )myXWindow, &aWinAttr);
+  Window aChild = None;
+  int aRootX = 0, aRootY = 0;
+  XTranslateCoordinates(myDisplay->GetDisplay(), aWinAttr.root, (Window )myXWindow,
+                        0, 0, &aRootX, &aRootY, &aChild);
+  // XTranslateCoordinates() returns position of the root window origin in window coordinates
+  const Standard_Integer aCurX = -aRootX;
+  const Standard_Integer aCurY = -aRootY;
+  if (theX1 == aCurX && theY1 == aCurY)
+    return false;
+
+  // XMoveWindow() expects coordinates relative to the parent window,
+  // while the position is requested in root-relative coordinates
+  XMoveWindow(myDisplay->GetDisplay(), (Window )myXWindow,
+              aWinAttr.x + (theX1 - aCurX),
+              aWinAttr.y + (theY1 - aCurY));
+  XFlush(myDisplay->GetDisplay());
+
+  // refresh cached rectangle
+  XGetWindowAttributes(myDisplay->GetDisplay(), (Window )myXWindow, &aWinAttr);
+  myXLeft   = aWinAttr.x;
+  myXRight  = aWinAttr.x + aWinAttr.width;
+  myYTop    = aWinAttr.y;
+  myYBottom = aWinAttr.y + aWinAttr.height;
+  return true;
+#else
+  (void )theX1, (void )theY1;
+  return false;
+#endif
+}
+
+// =======================================================================
+// function : SetSize
+// =======================================================================
+Standard_Boolean Xw_Window::SetSize(Standard_Integer theWidth, Standard_Integer theHeight)
+{
+  if (theWidth <= 0 || theHeight <= 0)
+    return false;
+
+  if (myXWindow == 0 || IsVirtual())
+  {
+    if (myXRight - myXLeft == theWidth
+     && myYBottom - myYTop == theHeight)
+      return false;
+
+    myXRight  = myXLeft + theWidth;
+    myYBottom = myYTop + theHeight;
+    return true;
+  }
+
+#if defined(HAVE_XLIB)
+  XFlush(myDisplay->GetDisplay());
+  XWindowAttributes aWinAttr = {};
+  XGetWindowAttributes(myDisplay->GetDisplay(), (Window )myXWindow, &aWinAttr);
+  if (aWinAttr.width == theWidth && aWinAttr.height == theHeight)
+    return false;
+
+  XResizeWindow(myDisplay->GetDisplay(), (Window )myXWindow, theWidth, theHeight);
+  XFlush(myDisplay->GetDisplay());
+
+  // refresh cached rectangle
+  XGetWindowAttributes(myDisplay->GetDisplay(), (Window )myXWindow, &aWinAttr);
+  myXLeft   = aWinAttr.x;
+  myXRight  = aWinAttr.x + aWinAttr.width;
+  myYTop    = aWinAttr.y;
+  myYBottom = aWinAttr.y + aWinAttr.height;
+  return true;
+#else
+  (void )theWidth, (void )theHeight;
+  return false;
+#endif
+}
+
+// =======================================================================
 // function : SetTitle
 // purpose  :
 // =======================================================================

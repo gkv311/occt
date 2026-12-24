@@ -120,6 +120,24 @@ public:
   //! Returns The Window SIZE in PIXEL
   Standard_EXPORT virtual void Size (Standard_Integer& Width, Standard_Integer& Height) const = 0;
 
+  //! Request moving the window so that its top-left position becomes the specified one
+  //! (in the same units as Position() reports).
+  //! @return true if position has been changed
+  virtual Standard_Boolean SetPosition (Standard_Integer theX1, Standard_Integer theY1)
+  {
+    (void )theX1; (void )theY1;
+    return false;
+  }
+
+  //! Request resizing the window so that its size becomes the specified one
+  //! (in the same units as Size() reports).
+  //! @return true if size has been changed
+  virtual Standard_Boolean SetSize (Standard_Integer theWidth, Standard_Integer theHeight)
+  {
+    (void )theWidth; (void )theHeight;
+    return false;
+  }
+
   //! Returns native Window handle (HWND on Windows, Window with Xlib, and so on)
   Standard_EXPORT virtual Aspect_Drawable NativeHandle() const = 0;
 

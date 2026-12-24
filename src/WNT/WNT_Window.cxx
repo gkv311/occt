@@ -565,6 +565,110 @@ void WNT_Window::Size (Standard_Integer& theWidth,
 }
 
 // =======================================================================
+// function : SetPosition
+// =======================================================================
+Standard_Boolean WNT_Window::SetPosition(Standard_Integer theX1, Standard_Integer theY1)
+{
+  if (myHWindow == nullptr || IsVirtual())
+  {
+    if (myXLeft == theX1 && myYTop == theY1)
+      return false;
+
+    const Standard_Integer aDx = theX1 - myXLeft;
+    const Standard_Integer aDy = theY1 - myYTop;
+    myXLeft   += aDx;
+    myXRight  += aDx;
+    myYTop    += aDy;
+    myYBottom += aDy;
+    return true;
+  }
+
+  WINDOWPLACEMENT aPlace = {};
+  aPlace.length = sizeof(WINDOWPLACEMENT);
+  if (!::GetWindowPlacement((HWND )myHWindow, &aPlace)
+   || aPlace.showCmd == SW_SHOWMINIMIZED
+   || aPlace.showCmd == SW_SHOWMAXIMIZED)
+    return false;
+
+  POINT aClientPnt;
+  aClientPnt.x = 0;
+  aClientPnt.y = 0;
+  ::ClientToScreen((HWND )myHWindow, &aClientPnt);
+  if (theX1 == aClientPnt.x && theY1 == aClientPnt.y)
+    return false;
+
+  RECT aWinRect = {};
+  ::GetWindowRect((HWND )myHWindow, &aWinRect);
+  if (myHParentWindow != NULL)
+  {
+    // request and result are in parent-client coordinates
+    ::ScreenToClient((HWND )myHParentWindow, &aClientPnt);
+    POINT aFramePnt;
+    aFramePnt.x = aWinRect.left;
+    aFramePnt.y = aWinRect.top;
+    ::ScreenToClient((HWND )myHParentWindow, &aFramePnt);
+    aWinRect.left  = aFramePnt.x;
+    aWinRect.top   = aFramePnt.y;
+  }
+  if (!::SetWindowPos((HWND )myHWindow, NULL,
+                      theX1 + (aWinRect.left  - aClientPnt.x),
+                      theY1 + (aWinRect.top   - aClientPnt.y),
+                      0, 0,
+                      SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+    return false;
+
+  DoResize(); // refresh cached rectangle
+  return true;
+}
+
+// =======================================================================
+// function : SetSize
+// =======================================================================
+Standard_Boolean WNT_Window::SetSize(Standard_Integer theWidth, Standard_Integer theHeight)
+{
+  if (theWidth <= 0 || theHeight <= 0)
+    return false;
+
+  if (myHWindow == nullptr || IsVirtual())
+  {
+    if (myXRight - myXLeft == theWidth
+     && myYBottom - myYTop == theHeight)
+      return false;
+
+    myXRight  = myXLeft + theWidth;
+    myYBottom = myYTop + theHeight;
+    return true;
+  }
+
+  WINDOWPLACEMENT aPlace = {};
+  aPlace.length = sizeof(WINDOWPLACEMENT);
+  if (!::GetWindowPlacement((HWND )myHWindow, &aPlace)
+   || aPlace.showCmd == SW_SHOWMINIMIZED
+   || aPlace.showCmd == SW_SHOWMAXIMIZED)
+    return false;
+
+  RECT aRect = {};
+  ::GetClientRect((HWND )myHWindow, &aRect);
+  if (aRect.right == theWidth && aRect.bottom == theHeight)
+    return false;
+
+  // include decorations in the window dimensions (same as within constructor)
+  const DWORD aStyle = (DWORD )::GetWindowLongW((HWND )myHWindow, GWL_STYLE);
+  RECT aFrameRect = {};
+  aFrameRect.right  = theWidth;
+  aFrameRect.bottom = theHeight;
+  ::AdjustWindowRect (&aFrameRect, aStyle, ::GetMenu ((HWND )myHWindow) != NULL ? TRUE : FALSE);
+  if (!::SetWindowPos((HWND )myHWindow, NULL, 0, 0,
+                      aFrameRect.right - aFrameRect.left,
+                      aFrameRect.bottom - aFrameRect.top,
+                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+    return false;
+
+  DoResize(); // refresh cached rectangle
+  return true;
+}
+
+// =======================================================================
 // function : SetPos
 // purpose  :
 // =======================================================================
