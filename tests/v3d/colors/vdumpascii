@@ -1,0 +1,37 @@
+puts {
+# =============================================================================
+# vdump -ascii / vseldump -ascii - dumping view image into console as text art
+# =============================================================================
+}
+
+pload MODELING VISUALIZATION
+box b 100 100 20
+psphere s 40
+vinit View1
+vdisplay b s
+vfit
+
+# ASCII-art dump into console without saving a file
+set anArt [vdump -ascii]
+if {[string length $anArt] <= 10}   { puts "Error: ASCII dump is too short" }
+if {[string first "\n" $anArt] < 0} { puts "Error: ASCII dump contains no line breaks" }
+
+# nbCols option is respected - one character per column in mono mode
+set anArt40 [vdump -ascii mono 40]
+if {[string length [lindex [split $anArt40 "\n"] 0]] != 40} {  puts "Error: ASCII dump has unexpected width" }
+if {[string trim $anArt40] == ""} { puts "Error: ASCII dump contains no characters" }
+
+# truecolor blocks dump - the output width fits into nbCols characters (two per pixel)
+set anArtColor [vdump -ascii color 40]
+if {[string first "48;2;" $anArtColor] < 0} { puts "Error: color dump has no ANSI escape sequences" }
+if {[regexp -all { } [lindex [split $anArtColor "\n"] 0]] != 40} { puts "Error: color dump has unexpected width" }
+
+# file saving combined with console dump
+vdump $imagedir/${casename}.png -ascii 40
+if {![file exists $imagedir/${casename}.png]} { puts "Error: image file has not been saved" }
+
+# selection image dump into console
+set aSelArt [vseldump -ascii 40]
+if {[string length $aSelArt] <= 10} { puts "Error: selection ASCII dump is too short" }
+vseldump $imagedir/${casename}_sel.png -type entity -ascii color 40
+if {![file exists $imagedir/${casename}_sel.png]} { puts "Error: selection image file has not been saved" }

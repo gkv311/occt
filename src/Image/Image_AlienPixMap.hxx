@@ -45,6 +45,22 @@ public:
 
   //! Return default rows order used by underlying image library.
   Standard_EXPORT static bool IsTopDownDefault();
+
+  //! Dump the image content into the stream as a text art.
+  //! The image is downscaled (box filter, no upscale) to fit into theMaxWidth characters of output.
+  //! Two styles are supported:
+  //!  - ASCII-art (theToColor is FALSE): each pixel is mapped onto a character of the luminance ramp " .:-=+*#%@";
+  //!  - ANSI truecolor blocks (theToColor is TRUE): each pixel is rendered as two space characters
+  //!    with 24-bit background color escape sequence (requires a truecolor terminal).
+  //! @param[in] theStream   output stream
+  //! @param[in] thePixmap   pixmap to dump
+  //! @param[in] theMaxWidth maximum output width in characters
+  //! @param[in] theToColor  render ANSI truecolor blocks instead of ASCII-art
+  Standard_EXPORT static void Dump(Standard_OStream& theStream,
+                                   const Image_PixMap& thePixmap,
+                                   const int theMaxWidth = 80,
+                                   const bool theToColor = false);
+
 public:
 
   //! Empty constructor.
