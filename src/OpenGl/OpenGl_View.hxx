@@ -616,6 +616,18 @@ protected: //! @name data types related to ray-tracing
     // maximum radiance value
     OpenGl_RT_uMaxRadiance,
 
+    // widths of 2D textures presenting data buffers in 2D-fallback mode (WebGL 2.0)
+    OpenGl_RT_uSceneNodeInfoTexWidth,
+    OpenGl_RT_uSceneMinPointTexWidth,
+    OpenGl_RT_uSceneMaxPointTexWidth,
+    OpenGl_RT_uSceneTransformTexWidth,
+    OpenGl_RT_uGeometryVertexTexWidth,
+    OpenGl_RT_uGeometryNormalTexWidth,
+    OpenGl_RT_uGeometryTexCrdTexWidth,
+    OpenGl_RT_uGeometryTriangTexWidth,
+    OpenGl_RT_uRaytraceMaterialTexWidth,
+    OpenGl_RT_uRaytraceLightSrcTexWidth,
+
     OpenGl_RT_NbVariables // special field
   };
 

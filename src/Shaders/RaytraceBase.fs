@@ -46,30 +46,122 @@ uniform mat4 uUnviewMat;
 //! Model-view-projection matrix.
 uniform mat4 uViewMat;
 
+// Data buffers can be presented either as texture buffer objects (OpenGL 3.1+ / OpenGL ES 3.2),
+// or, on WebGL 2.0 / OpenGL ES 3.0 lacking TBOs, as plain 2D textures with
+// elements laid out row-wise (texel index = column + row * width).
+#ifdef THE_RAYTRACE_TEXTURE_2D
+  #define RT_SAMPLER_BUFFER sampler2D
+  #define RT_ISAMPLER_BUFFER isampler2D
+#else
+  #define RT_SAMPLER_BUFFER samplerBuffer
+  #define RT_ISAMPLER_BUFFER isamplerBuffer
+#endif
+
 //! Texture buffer of data records of bottom-level BVH nodes.
-uniform isamplerBuffer uSceneNodeInfoTexture;
+uniform RT_ISAMPLER_BUFFER uSceneNodeInfoTexture;
 //! Texture buffer of minimum points of bottom-level BVH nodes.
-uniform samplerBuffer uSceneMinPointTexture;
+uniform RT_SAMPLER_BUFFER uSceneMinPointTexture;
 //! Texture buffer of maximum points of bottom-level BVH nodes.
-uniform samplerBuffer uSceneMaxPointTexture;
+uniform RT_SAMPLER_BUFFER uSceneMaxPointTexture;
 //! Texture buffer of transformations of high-level BVH nodes.
-uniform samplerBuffer uSceneTransformTexture;
+uniform RT_SAMPLER_BUFFER uSceneTransformTexture;
 
 //! Texture buffer of vertex coords.
-uniform samplerBuffer uGeometryVertexTexture;
+uniform RT_SAMPLER_BUFFER uGeometryVertexTexture;
 //! Texture buffer of vertex normals.
-uniform samplerBuffer uGeometryNormalTexture;
+uniform RT_SAMPLER_BUFFER uGeometryNormalTexture;
 #ifdef USE_TEXTURES
   //! Texture buffer of per-vertex UV-coordinates.
-  uniform samplerBuffer uGeometryTexCrdTexture;
+  uniform RT_SAMPLER_BUFFER uGeometryTexCrdTexture;
 #endif
 //! Texture buffer of triangle indices.
-uniform isamplerBuffer uGeometryTriangTexture;
+uniform RT_ISAMPLER_BUFFER uGeometryTriangTexture;
 
 //! Texture buffer of material properties.
-uniform samplerBuffer uRaytraceMaterialTexture;
+uniform RT_SAMPLER_BUFFER uRaytraceMaterialTexture;
 //! Texture buffer of light source properties.
-uniform samplerBuffer uRaytraceLightSrcTexture;
+uniform RT_SAMPLER_BUFFER uRaytraceLightSrcTexture;
+
+#ifdef THE_RAYTRACE_TEXTURE_2D
+//! Width of 2D texture of data records of bottom-level BVH nodes.
+uniform int uSceneNodeInfoTexWidth;
+//! Width of 2D texture of minimum points of bottom-level BVH nodes.
+uniform int uSceneMinPointTexWidth;
+//! Width of 2D texture of maximum points of bottom-level BVH nodes.
+uniform int uSceneMaxPointTexWidth;
+//! Width of 2D texture of transformations of high-level BVH nodes.
+uniform int uSceneTransformTexWidth;
+//! Width of 2D texture of vertex coords.
+uniform int uGeometryVertexTexWidth;
+//! Width of 2D texture of vertex normals.
+uniform int uGeometryNormalTexWidth;
+#ifdef USE_TEXTURES
+  //! Width of 2D texture of per-vertex UV-coordinates.
+  uniform int uGeometryTexCrdTexWidth;
+#endif
+//! Width of 2D texture of triangle indices.
+uniform int uGeometryTriangTexWidth;
+//! Width of 2D texture of material properties.
+uniform int uRaytraceMaterialTexWidth;
+//! Width of 2D texture of light source properties.
+uniform int uRaytraceLightSrcTexWidth;
+
+//! Fetches texel from 2D texture presenting a linear buffer.
+vec4 rtFetch (sampler2D theSampler, int theIdx, int theWidth)
+{
+  return texelFetch (theSampler, ivec2 (theIdx % theWidth, theIdx / theWidth), 0);
+}
+
+//! Fetches texel from integer 2D texture presenting a linear buffer.
+//! Function name should differ from float variant - ANGLE (WebGL 2.0) transpiles
+//! overloads differing only in sampler type into the same HLSL function.
+ivec4 rtFetchInt (isampler2D theSampler, int theIdx, int theWidth)
+{
+  return texelFetch (theSampler, ivec2 (theIdx % theWidth, theIdx / theWidth), 0);
+}
+
+//! Fetches texel of data records of bottom-level BVH nodes.
+#define RT_FETCH_NODEINFO(theIdx)  rtFetchInt (uSceneNodeInfoTexture, (theIdx), uSceneNodeInfoTexWidth)
+//! Fetches texel of minimum points of bottom-level BVH nodes.
+#define RT_FETCH_MINPOINT(theIdx)  rtFetch (uSceneMinPointTexture,   (theIdx), uSceneMinPointTexWidth)
+//! Fetches texel of maximum points of bottom-level BVH nodes.
+#define RT_FETCH_MAXPOINT(theIdx)  rtFetch (uSceneMaxPointTexture,   (theIdx), uSceneMaxPointTexWidth)
+//! Fetches texel of transformations of high-level BVH nodes.
+#define RT_FETCH_TRANSFORM(theIdx) rtFetch (uSceneTransformTexture,  (theIdx), uSceneTransformTexWidth)
+//! Fetches texel of vertex coords.
+#define RT_FETCH_VERTEX(theIdx)    rtFetch (uGeometryVertexTexture,  (theIdx), uGeometryVertexTexWidth)
+//! Fetches texel of vertex normals.
+#define RT_FETCH_NORMAL(theIdx)    rtFetch (uGeometryNormalTexture,  (theIdx), uGeometryNormalTexWidth)
+//! Fetches texel of per-vertex UV-coordinates.
+#define RT_FETCH_TEXCRD(theIdx)    rtFetch (uGeometryTexCrdTexture,  (theIdx), uGeometryTexCrdTexWidth)
+//! Fetches texel of triangle indices.
+#define RT_FETCH_TRIANG(theIdx)    rtFetchInt (uGeometryTriangTexture, (theIdx), uGeometryTriangTexWidth)
+//! Fetches texel of material properties.
+#define RT_FETCH_MATERIAL(theIdx)  rtFetch (uRaytraceMaterialTexture,(theIdx), uRaytraceMaterialTexWidth)
+//! Fetches texel of light source properties.
+#define RT_FETCH_LIGHTSRC(theIdx)  rtFetch (uRaytraceLightSrcTexture,(theIdx), uRaytraceLightSrcTexWidth)
+#else
+//! Fetches texel of data records of bottom-level BVH nodes.
+#define RT_FETCH_NODEINFO(theIdx)  texelFetch (uSceneNodeInfoTexture, (theIdx))
+//! Fetches texel of minimum points of bottom-level BVH nodes.
+#define RT_FETCH_MINPOINT(theIdx)  texelFetch (uSceneMinPointTexture, (theIdx))
+//! Fetches texel of maximum points of bottom-level BVH nodes.
+#define RT_FETCH_MAXPOINT(theIdx)  texelFetch (uSceneMaxPointTexture, (theIdx))
+//! Fetches texel of transformations of high-level BVH nodes.
+#define RT_FETCH_TRANSFORM(theIdx) texelFetch (uSceneTransformTexture, (theIdx))
+//! Fetches texel of vertex coords.
+#define RT_FETCH_VERTEX(theIdx)    texelFetch (uGeometryVertexTexture, (theIdx))
+//! Fetches texel of vertex normals.
+#define RT_FETCH_NORMAL(theIdx)    texelFetch (uGeometryNormalTexture, (theIdx))
+//! Fetches texel of per-vertex UV-coordinates.
+#define RT_FETCH_TEXCRD(theIdx)    texelFetch (uGeometryTexCrdTexture, (theIdx))
+//! Fetches texel of triangle indices.
+#define RT_FETCH_TRIANG(theIdx)    texelFetch (uGeometryTriangTexture, (theIdx))
+//! Fetches texel of material properties.
+#define RT_FETCH_MATERIAL(theIdx)  texelFetch (uRaytraceMaterialTexture, (theIdx))
+//! Fetches texel of light source properties.
+#define RT_FETCH_LIGHTSRC(theIdx)  texelFetch (uRaytraceLightSrcTexture, (theIdx))
+#endif
 
 #ifdef BACKGROUND_CUBEMAP
   //! Environment cubemap texture.
@@ -514,7 +606,7 @@ STriangle SceneNearestHit (in SRay theRay, in vec3 theInverse, inout SIntersect 
 
   for (bool toContinue = true; toContinue; /* none */)
   {
-    ivec4 aData = texelFetch (uSceneNodeInfoTexture, aNode);
+    ivec4 aData = RT_FETCH_NODEINFO (aNode);
 
     if (aData.x == 0) // if inner node
     {
@@ -527,14 +619,14 @@ STriangle SceneNearestHit (in SRay theRay, in vec3 theInverse, inout SIntersect 
 
       vec3 aRayOriginInverse = -aSubTree.TrsfRay.Origin * aSubTree.Inverse;
 
-      vec3 aNodeMin0 = texelFetch (uSceneMinPointTexture, aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMin1 = texelFetch (uSceneMinPointTexture, aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMin2 = texelFetch (uSceneMinPointTexture, aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMin3 = texelFetch (uSceneMinPointTexture, aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax0 = texelFetch (uSceneMaxPointTexture, aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax1 = texelFetch (uSceneMaxPointTexture, aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax2 = texelFetch (uSceneMaxPointTexture, aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax3 = texelFetch (uSceneMaxPointTexture, aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin0 = RT_FETCH_MINPOINT (aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin1 = RT_FETCH_MINPOINT (aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin2 = RT_FETCH_MINPOINT (aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin3 = RT_FETCH_MINPOINT (aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax0 = RT_FETCH_MAXPOINT (aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax1 = RT_FETCH_MAXPOINT (aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax2 = RT_FETCH_MAXPOINT (aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax3 = RT_FETCH_MAXPOINT (aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
 
       vec3 aTimeMax = max (aNodeMin0, aNodeMax0);
       vec3 aTimeMin = min (aNodeMin0, aNodeMax0);
@@ -611,12 +703,12 @@ STriangle SceneNearestHit (in SRay theRay, in vec3 theInverse, inout SIntersect 
 
       for (int anIdx = aData.y; anIdx <= aData.z; ++anIdx)
       {
-        ivec4 aTriIndex = texelFetch (uGeometryTriangTexture, anIdx + TRG_OFFSET (aSubTree));
+        ivec4 aTriIndex = RT_FETCH_TRIANG (anIdx + TRG_OFFSET (aSubTree));
         vec3 aPoints[3];
 
-        aPoints[0] = texelFetch (uGeometryVertexTexture, aTriIndex.x += VRT_OFFSET (aSubTree)).xyz;
-        aPoints[1] = texelFetch (uGeometryVertexTexture, aTriIndex.y += VRT_OFFSET (aSubTree)).xyz;
-        aPoints[2] = texelFetch (uGeometryVertexTexture, aTriIndex.z += VRT_OFFSET (aSubTree)).xyz;
+        aPoints[0] = RT_FETCH_VERTEX (aTriIndex.x += VRT_OFFSET (aSubTree)).xyz;
+        aPoints[1] = RT_FETCH_VERTEX (aTriIndex.y += VRT_OFFSET (aSubTree)).xyz;
+        aPoints[2] = RT_FETCH_VERTEX (aTriIndex.z += VRT_OFFSET (aSubTree)).xyz;
 
         IntersectTriangle (aSubTree.TrsfRay, aPoints[0], aPoints[1], aPoints[2], aTimeUV, aNormal);
 
@@ -648,10 +740,10 @@ STriangle SceneNearestHit (in SRay theRay, in vec3 theInverse, inout SIntersect 
     {
       aSubTree.SubData = ivec4 (4 * aData.x - 4, aData.yzw); // store BVH sub-root
 
-      vec4 aInvTransf0 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 0);
-      vec4 aInvTransf1 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 1);
-      vec4 aInvTransf2 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 2);
-      vec4 aInvTransf3 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 3);
+      vec4 aInvTransf0 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 0);
+      vec4 aInvTransf1 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 1);
+      vec4 aInvTransf2 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 2);
+      vec4 aInvTransf3 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 3);
 
       aSubTree.TrsfRay.Direct = MatrixColMultiplyDir (theRay.Direct,
                                                       aInvTransf0,
@@ -692,7 +784,7 @@ float SceneAnyHit (in SRay theRay, in vec3 theInverse, in float theDistance)
 
   for (bool toContinue = true; toContinue; /* none */)
   {
-    ivec4 aData = texelFetch (uSceneNodeInfoTexture, aNode);
+    ivec4 aData = RT_FETCH_NODEINFO (aNode);
 
     if (aData.x == 0) // if inner node
     {
@@ -705,14 +797,14 @@ float SceneAnyHit (in SRay theRay, in vec3 theInverse, in float theDistance)
 
       vec3 aRayOriginInverse = -aSubTree.TrsfRay.Origin * aSubTree.Inverse;
 
-      vec3 aNodeMin0 = texelFetch (uSceneMinPointTexture, aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMin1 = texelFetch (uSceneMinPointTexture, aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMin2 = texelFetch (uSceneMinPointTexture, aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMin3 = texelFetch (uSceneMinPointTexture, aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax0 = texelFetch (uSceneMaxPointTexture, aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax1 = texelFetch (uSceneMaxPointTexture, aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax2 = texelFetch (uSceneMaxPointTexture, aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
-      vec3 aNodeMax3 = texelFetch (uSceneMaxPointTexture, aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin0 = RT_FETCH_MINPOINT (aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin1 = RT_FETCH_MINPOINT (aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin2 = RT_FETCH_MINPOINT (aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMin3 = RT_FETCH_MINPOINT (aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax0 = RT_FETCH_MAXPOINT (aData.y +                0).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax1 = RT_FETCH_MAXPOINT (aData.y +                1).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax2 = RT_FETCH_MAXPOINT (aData.y + min (2, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
+      vec3 aNodeMax3 = RT_FETCH_MAXPOINT (aData.y + min (3, aData.z)).xyz * aSubTree.Inverse + aRayOriginInverse;
 
       vec3 aTimeMax = max (aNodeMin0, aNodeMax0);
       vec3 aTimeMin = min (aNodeMin0, aNodeMax0);
@@ -789,18 +881,18 @@ float SceneAnyHit (in SRay theRay, in vec3 theInverse, in float theDistance)
 
       for (int anIdx = aData.y; anIdx <= aData.z; ++anIdx)
       {
-        ivec4 aTriangle = texelFetch (uGeometryTriangTexture, anIdx + TRG_OFFSET (aSubTree));
+        ivec4 aTriangle = RT_FETCH_TRIANG (anIdx + TRG_OFFSET (aSubTree));
 
-        vec3 aPoint0 = texelFetch (uGeometryVertexTexture, aTriangle.x += VRT_OFFSET (aSubTree)).xyz;
-        vec3 aPoint1 = texelFetch (uGeometryVertexTexture, aTriangle.y += VRT_OFFSET (aSubTree)).xyz;
-        vec3 aPoint2 = texelFetch (uGeometryVertexTexture, aTriangle.z += VRT_OFFSET (aSubTree)).xyz;
+        vec3 aPoint0 = RT_FETCH_VERTEX (aTriangle.x += VRT_OFFSET (aSubTree)).xyz;
+        vec3 aPoint1 = RT_FETCH_VERTEX (aTriangle.y += VRT_OFFSET (aSubTree)).xyz;
+        vec3 aPoint2 = RT_FETCH_VERTEX (aTriangle.z += VRT_OFFSET (aSubTree)).xyz;
 
         IntersectTriangle (aSubTree.TrsfRay, aPoint0, aPoint1, aPoint2, aTimeUV, aNormal);
 
 #ifdef TRANSPARENT_SHADOWS
         if (aTimeUV.x < theDistance)
         {
-          aFactor *= 1.f - texelFetch (uRaytraceMaterialTexture, MATERIAL_TRAN (aTriangle.w)).x;
+          aFactor *= 1.f - RT_FETCH_MATERIAL (MATERIAL_TRAN (aTriangle.w)).x;
         }
 #else
         if (aTimeUV.x < theDistance)
@@ -824,10 +916,10 @@ float SceneAnyHit (in SRay theRay, in vec3 theInverse, in float theDistance)
     {
       aSubTree.SubData = ivec4 (4 * aData.x - 4, aData.yzw); // store BVH sub-root
 
-      vec4 aInvTransf0 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 0);
-      vec4 aInvTransf1 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 1);
-      vec4 aInvTransf2 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 2);
-      vec4 aInvTransf3 = texelFetch (uSceneTransformTexture, TRS_OFFSET (aSubTree) + 3);
+      vec4 aInvTransf0 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 0);
+      vec4 aInvTransf1 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 1);
+      vec4 aInvTransf2 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 2);
+      vec4 aInvTransf3 = RT_FETCH_TRANSFORM (TRS_OFFSET (aSubTree) + 3);
 
       aSubTree.TrsfRay.Direct = MatrixColMultiplyDir (theRay.Direct,
                                                       aInvTransf0,
@@ -884,9 +976,9 @@ vec3 cubemapVectorTransform (in vec3 theVec, in float theRadius)
 // =======================================================================
 vec3 SmoothNormal (in vec2 theUV, in ivec4 theTriangle)
 {
-  vec3 aNormal0 = texelFetch (uGeometryNormalTexture, theTriangle.x).xyz;
-  vec3 aNormal1 = texelFetch (uGeometryNormalTexture, theTriangle.y).xyz;
-  vec3 aNormal2 = texelFetch (uGeometryNormalTexture, theTriangle.z).xyz;
+  vec3 aNormal0 = RT_FETCH_NORMAL (theTriangle.x).xyz;
+  vec3 aNormal1 = RT_FETCH_NORMAL (theTriangle.y).xyz;
+  vec3 aNormal2 = RT_FETCH_NORMAL (theTriangle.z).xyz;
 
   return normalize (aNormal1 * theUV.x +
                     aNormal2 * theUV.y +
@@ -925,9 +1017,9 @@ float PolygonOffset (in vec3 theNormal, in vec3 thePoint)
 #ifdef USE_TEXTURES
 vec2 SmoothUV (in vec2 theUV, in ivec4 theTriangle, out vec2[3] theUVs)
 {
-  theUVs[0] = texelFetch (uGeometryTexCrdTexture, theTriangle.x).st;
-  theUVs[1] = texelFetch (uGeometryTexCrdTexture, theTriangle.y).st;
-  theUVs[2] = texelFetch (uGeometryTexCrdTexture, theTriangle.z).st;
+  theUVs[0] = RT_FETCH_TEXCRD (theTriangle.x).st;
+  theUVs[1] = RT_FETCH_TEXCRD (theTriangle.y).st;
+  theUVs[2] = RT_FETCH_TEXCRD (theTriangle.z).st;
 
   return theUVs[1] * theUV.x +
          theUVs[2] * theUV.y +
@@ -1066,9 +1158,9 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
       break; // terminate path
     }
 
-    vec3 aInvTransf0 = texelFetch (uSceneTransformTexture, aTrsfId + 0).xyz;
-    vec3 aInvTransf1 = texelFetch (uSceneTransformTexture, aTrsfId + 1).xyz;
-    vec3 aInvTransf2 = texelFetch (uSceneTransformTexture, aTrsfId + 2).xyz;
+    vec3 aInvTransf0 = RT_FETCH_TRANSFORM (aTrsfId + 0).xyz;
+    vec3 aInvTransf1 = RT_FETCH_TRANSFORM (aTrsfId + 1).xyz;
+    vec3 aInvTransf2 = RT_FETCH_TRANSFORM (aTrsfId + 2).xyz;
 
     aHit.Normal = normalize (vec3 (dot (aInvTransf0, aHit.Normal),
                                    dot (aInvTransf1, aHit.Normal),
@@ -1095,24 +1187,18 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
                                dot (aInvTransf1, aNormal),
                                dot (aInvTransf2, aNormal)));
 
-    vec3 aAmbient  = texelFetch (
-      uRaytraceMaterialTexture, MATERIAL_AMBN (aTriIndex.w)).rgb;
-    vec4 aDiffuse  = texelFetch (
-      uRaytraceMaterialTexture, MATERIAL_DIFF (aTriIndex.w));
-    vec4 aSpecular = texelFetch (
-      uRaytraceMaterialTexture, MATERIAL_SPEC (aTriIndex.w));
-    vec4 aOpacity  = texelFetch (
-      uRaytraceMaterialTexture, MATERIAL_TRAN (aTriIndex.w));
+    vec3 aAmbient  = RT_FETCH_MATERIAL (MATERIAL_AMBN (aTriIndex.w)).rgb;
+    vec4 aDiffuse  = RT_FETCH_MATERIAL (MATERIAL_DIFF (aTriIndex.w));
+    vec4 aSpecular = RT_FETCH_MATERIAL (MATERIAL_SPEC (aTriIndex.w));
+    vec4 aOpacity  = RT_FETCH_MATERIAL (MATERIAL_TRAN (aTriIndex.w));
 
 #ifdef USE_TEXTURES
     if (aDiffuse.w >= 0.f)
     {
       vec4 aTexCoord = vec4 (SmoothUV (aHit.UV, aTriIndex), 0.f, 1.f);
 
-      vec4 aTrsfRow1 = texelFetch (
-        uRaytraceMaterialTexture, MATERIAL_TRS1 (aTriIndex.w));
-      vec4 aTrsfRow2 = texelFetch (
-        uRaytraceMaterialTexture, MATERIAL_TRS2 (aTriIndex.w));
+      vec4 aTrsfRow1 = RT_FETCH_MATERIAL (MATERIAL_TRS1 (aTriIndex.w));
+      vec4 aTrsfRow2 = RT_FETCH_MATERIAL (MATERIAL_TRS2 (aTriIndex.w));
 
       aTexCoord.st = vec2 (dot (aTrsfRow1, aTexCoord),
                            dot (aTrsfRow2, aTexCoord));
@@ -1128,8 +1214,7 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
     }
 #endif
 
-    vec3 aEmission = texelFetch (
-      uRaytraceMaterialTexture, MATERIAL_EMIS (aTriIndex.w)).rgb;
+    vec3 aEmission = RT_FETCH_MATERIAL (MATERIAL_EMIS (aTriIndex.w)).rgb;
 
     float aGeomFactor = dot (aNormal, theRay.Direct);
 
@@ -1140,8 +1225,7 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
 
     for (int aLightIdx = 0; aLightIdx < uLightCount; ++aLightIdx)
     {
-      vec4 aLight = texelFetch (
-        uRaytraceLightSrcTexture, LIGHT_POS (aLightIdx));
+      vec4 aLight = RT_FETCH_LIGHTSRC (LIGHT_POS (aLightIdx));
 
       float aDistance = MAXFLOAT;
 
@@ -1173,8 +1257,7 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
 
         if (aVisibility > 0.0f)
         {
-          vec3 aIntensity = min (UNIT, vec3 (texelFetch (
-            uRaytraceLightSrcTexture, LIGHT_PWR (aLightIdx))));
+          vec3 aIntensity = min (UNIT, vec3 (RT_FETCH_LIGHTSRC (LIGHT_PWR (aLightIdx))));
 
           float aRdotV = dot (reflect (aLight.xyz, aSidedNormal), theRay.Direct);
 
@@ -1197,7 +1280,7 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
     else
     {
       aWeight *= bool(uReflectEnabled) ?
-        texelFetch (uRaytraceMaterialTexture, MATERIAL_REFL (aTriIndex.w)) : vec4 (0.0f);
+        RT_FETCH_MATERIAL (MATERIAL_REFL (aTriIndex.w)) : vec4 (0.0f);
 
       vec3 aReflect = reflect (theRay.Direct, aNormal);
 
