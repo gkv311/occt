@@ -14219,7 +14219,7 @@ static int VSelectionProperties (Draw_Interpretor& theDi,
 //function : VDumpSelectionImage
 //purpose  :
 //===============================================================================================
-static int VDumpSelectionImage (Draw_Interpretor& /*theDi*/,
+static int VDumpSelectionImage (Draw_Interpretor& theDi,
                                 Standard_Integer  theArgsNb,
                                 const char**      theArgVec)
 {
@@ -14235,6 +14235,9 @@ static int VDumpSelectionImage (Draw_Interpretor& /*theDi*/,
   StdSelect_TypeOfSelectionImage aType = StdSelect_TypeOfSelectionImage_NormalizedDepth;
   Handle(Graphic3d_Camera) aCustomCam;
   Image_Format anImgFormat = Image_Format_BGR;
+  bool toDumpAscii  = false;
+  bool isAsciiColor = false;
+  Standard_Integer anAsciiCols  = 80;
   Standard_Integer aPickedIndex = 1;
   for (Standard_Integer anArgIter = 1; anArgIter < theArgsNb; ++anArgIter)
   {
@@ -14347,6 +14350,22 @@ static int VDumpSelectionImage (Draw_Interpretor& /*theDi*/,
         return 0;
       }
     }
+    else if (aParam == "-ascii")
+    {
+      toDumpAscii = true;
+      if (anArgIter + 1 < theArgsNb) // optional parameters: [{mono|color} [nbCols]]
+      {
+        TCollection_AsciiString aModeArg(theArgVec[anArgIter + 1]);
+        aModeArg.LowerCase();
+        if (aModeArg == "mono" || aModeArg == "color")
+        {
+          isAsciiColor = (aModeArg == "color");
+          ++anArgIter;
+        }
+        if (anArgIter + 1 < theArgsNb && Draw::ParseInteger(theArgVec[anArgIter + 1], anAsciiCols))
+          ++anArgIter;
+      }
+    }
     else if (aFile.IsEmpty())
     {
       aFile = theArgVec[anArgIter];
@@ -14357,7 +14376,8 @@ static int VDumpSelectionImage (Draw_Interpretor& /*theDi*/,
       return 1;
     }
   }
-  if (aFile.IsEmpty())
+  if (aFile.IsEmpty()
+   && !toDumpAscii)
   {
     Message::SendFail ("Syntax error: image file name is missing");
     return 1;
@@ -14390,10 +14410,14 @@ static int VDumpSelectionImage (Draw_Interpretor& /*theDi*/,
   }
   aView->SetImmediateUpdate (wasImmUpdate);
 
-  if (!aPixMap.Save (aFile))
+  if (!aFile.IsEmpty() && !aPixMap.Save(aFile))
+    theDi << "Error: can't save selection image";
+
+  if (toDumpAscii)
   {
-    Message::SendFail ("Error: can't save selection image");
-    return 0;
+    std::stringstream anArtStream;
+    Image_AlienPixMap::Dump(anArtStream, aPixMap, anAsciiCols, isAsciiColor);
+    theDi << anArtStream;
   }
   return 0;
 }
@@ -15911,10 +15935,13 @@ vhighlightselected [0|1] : alias for vselprops -highlightSelected.
 )" /* [vhighlightselected] */);
 
   addCmd ("vseldump", VDumpSelectionImage, /* [vseldump] */ R"(
-vseldump file -type {depth|unnormDepth|object|owner|selMode|entity|entityType|surfNormal}=depth
+vseldump [file] -type {depth|unnormDepth|object|owner|selMode|entity|entityType|surfNormal}=depth
          -pickedIndex Index=1
          [-xrPose base|head=base]
-Generate an image based on detection results:
+         [-ascii [{mono|color} [nbCols]]]
+Generate an image based on detection results and save it into file
+and/or (with -ascii option) print it into the console as ASCII-art
+(mono) or colored block characters (color, requires truecolor terminal):
   depth       normalized depth values
   unnormDepth unnormalized depth values
   object      color of detected object

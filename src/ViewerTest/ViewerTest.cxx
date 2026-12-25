@@ -956,11 +956,6 @@ static Standard_Integer VDump (Draw_Interpretor& theDI,
                                Standard_CString* theArgVec)
 {
   Handle(V3d_View) aView = ViewerTest::CurrentView();
-  if (theArgNb < 2)
-  {
-    Message::SendFail ("Error: wrong number of arguments! Image file name should be specified at least.");
-    return 1;
-  }
   if (aView.IsNull())
   {
     Message::SendFail() << "Error: cannot find an active view!";
@@ -968,17 +963,36 @@ static Standard_Integer VDump (Draw_Interpretor& theDI,
   }
 
   Standard_Integer      anArgIter   = 1;
-  Standard_CString      aFilePath   = theArgVec[anArgIter++];
+  TCollection_AsciiString aFilePath;
   ViewerTest_StereoPair aStereoPair = ViewerTest_SP_Single;
   V3d_ImageDumpOptions  aParams;
   Handle(Graphic3d_Camera) aCustomCam;
   aParams.BufferType    = Graphic3d_BT_RGB;
   aParams.StereoOptions = V3d_SDO_MONO;
+  bool toDumpAscii  = false;
+  bool isAsciiColor = false;
+  Standard_Integer anAsciiCols  = 80;
   for (; anArgIter < theArgNb; ++anArgIter)
   {
     TCollection_AsciiString anArg (theArgVec[anArgIter]);
     anArg.LowerCase();
-    if (anArg == "-buffer")
+    if (anArg == "-ascii")
+    {
+      toDumpAscii = true;
+      if (anArgIter + 1 < theArgNb) // optional parameters: [{mono|color} [nbCols]]
+      {
+        TCollection_AsciiString aModeArg(theArgVec[anArgIter + 1]);
+        aModeArg.LowerCase();
+        if (aModeArg == "mono" || aModeArg == "color")
+        {
+          isAsciiColor = (aModeArg == "color");
+          ++anArgIter;
+        }
+        if (anArgIter + 1 < theArgNb && Draw::ParseInteger(theArgVec[anArgIter + 1], anAsciiCols))
+          ++anArgIter;
+      }
+    }
+    else if (anArg == "-buffer")
     {
       if (++anArgIter >= theArgNb)
       {
@@ -1157,11 +1171,20 @@ static Standard_Integer VDump (Draw_Interpretor& theDI,
       }
       aParams.TileSize = Draw::Atoi (theArgVec[anArgIter]);
     }
+    else if (aFilePath.IsEmpty())
+    {
+      aFilePath = theArgVec[anArgIter];
+    }
     else
     {
       Message::SendFail() << "Error: unknown argument '" << theArgVec[anArgIter] << "'";
       return 1;
     }
+  }
+  if (aFilePath.IsEmpty() && !toDumpAscii)
+  {
+    Message::SendFail ("Error: wrong number of arguments! Image file name should be specified at least.");
+    return 1;
   }
   if ((aParams.Width <= 0 && aParams.Height >  0)
    || (aParams.Width >  0 && aParams.Height <= 0))
@@ -1266,9 +1289,14 @@ static Standard_Integer VDump (Draw_Interpretor& theDI,
   }
   aView->SetImmediateUpdate (wasImmUpdate);
 
-  if (!aPixMap.Save (aFilePath))
-  {
+  if (!aFilePath.IsEmpty() && !aPixMap.Save(aFilePath.ToCString()))
     theDI << "Fail: image can not be saved!\n";
+
+  if (toDumpAscii)
+  {
+    std::stringstream anArtStream;
+    Image_AlienPixMap::Dump(anArtStream, aPixMap, anAsciiCols, isAsciiColor);
+    theDI << anArtStream;
   }
   return 0;
 }
@@ -6963,12 +6991,15 @@ Lists all objects displayed in 3D viewer
 )" /* [vdir] */);
 
   addCmd ("vdump", VDump, /* [vdump] */ R"(
-vdump <filename>.png [-width Width -height Height]
+vdump [<filename>.png] [-width Width -height Height]
       [-buffer rgb|rgba|depth=rgb]
       [-stereo mono|left|right|blend|sideBySide|overUnder=mono]
       [-xrPose base|head|handLeft|handRight=base]
       [-tileSize Size=0]
-Dumps content of the active view into image file.
+      [-ascii [{mono|color} [nbCols]]]
+Dumps content of the active view into image file
+and/or (with -ascii option) prints it into the console as ASCII-art
+(mono) or colored block characters (color, requires truecolor terminal).
 )" /* [vdump] */);
 
   addCmd("vdumpjson", VDumpJson, /* [vdumpjson] */ R"(
