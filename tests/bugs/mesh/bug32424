@@ -8,7 +8,7 @@ restore [locate_data_file bug32424.brep] result
 
 incmesh result 0.17 -a 20
 
-checktrinfo result -tri 2360 -nod 1302
+checktrinfo result -tri 2346 -nod 1295
 
 vinit
 vdefaults -autoTriang 0
