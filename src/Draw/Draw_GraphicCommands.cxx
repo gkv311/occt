@@ -877,11 +877,11 @@ static Standard_Integer xwd(Draw_Interpretor& , Standard_Integer n, const char**
 }
 
 //=======================================================================
-//function : grid
+//function : dgrid
 //purpose  : Creation/Suppression d'une grille.
 //=======================================================================
 
-static Standard_Integer grid (Draw_Interpretor& , Standard_Integer NbArg, const char **Arg)
+static Standard_Integer dgrid (Draw_Interpretor& , Standard_Integer NbArg, const char **Arg)
 {
   Standard_Real StepX, StepY, StepZ ;
 
@@ -910,17 +910,9 @@ static Standard_Integer grid (Draw_Interpretor& , Standard_Integer NbArg, const 
       return 1 ;
   }
 
-#ifdef HPUX
-  const char *temp = "grid";
-#else
-  char temp1[] = "grid";
-  const char *temp = temp1;
-#endif
-  Handle (Draw_Grid) Grille = Handle(Draw_Grid)::DownCast (Draw::Get(temp)) ;
-
-  Grille->Steps (StepX, StepY, StepZ) ;
-  dout.RepaintAll () ;
-
+  Handle(Draw_Grid) Grille = Handle(Draw_Grid)::DownCast(Draw::GetExisting("dgrid"));
+  Grille->Steps(StepX, StepY, StepZ);
+  dout.RepaintAll();
   return 0 ;
 }
 
@@ -1459,8 +1451,8 @@ void Draw::GraphicCommands(Draw_Interpretor& theCommands)
 		  __FILE__,xwd,g);
   theCommands.Add("hcolor","hcolor icol width gray (< 1, 0 black)",
 		  __FILE__,hcolor,g);
-  theCommands.Add("grid", "grid [stepX(100) [stepY [stepZ]]] / 0",
-		  __FILE__,grid, g);
+  theCommands.Add("dgrid", "dgrid [stepX(100) [stepY [stepZ]]] / 0",
+      __FILE__,dgrid, g);
   theCommands.Add("dflush","dflush, flush the viewer",
 		  __FILE__,dflush,g);
   theCommands.Add("dtext","dtext [x y [z]] string",
