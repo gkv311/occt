@@ -64,6 +64,14 @@ namespace
   static const Graphic3d_TextureUnit OpenGl_RT_PrevAccumTexture = Graphic3d_TextureUnit_12;
 
   static const Graphic3d_TextureUnit OpenGl_RT_RaytraceDepthTexture = Graphic3d_TextureUnit_13;
+
+  //! Returns true when ray-tracing data buffers should be presented as plain 2D textures
+  //! (fallback for OpenGL ES 3.0 / WebGL 2.0 contexts lacking texture buffer objects).
+  static bool toUseTexture2DForRaytracing(const Handle(OpenGl_Context)& theGlContext)
+  {
+    return theGlContext->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGLES
+        && !theGlContext->IsGlGreaterEqual(3, 2);
+  }
 }
 
 // =======================================================================
@@ -1019,23 +1027,40 @@ const TCollection_AsciiString OpenGl_View::ShaderSource::EMPTY_PREFIX;
 TCollection_AsciiString OpenGl_View::ShaderSource::Source (const Handle(OpenGl_Context)& theCtx,
                                                            const GLenum theType) const
 {
-  TCollection_AsciiString aVersion = theCtx->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGLES
-                                   ? "#version 320 es\n"
-                                   : "#version 140\n";
+  const bool isGles = theCtx->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGLES;
+  TCollection_AsciiString aVersion = isGles && toUseTexture2DForRaytracing(theCtx)
+                                   ? "#version 300 es\n"
+                                   : (isGles ? "#version 320 es\n" : "#version 140\n");
 
   TCollection_AsciiString aPrecisionHeader;
-  if (theType == GL_FRAGMENT_SHADER
-   && theCtx->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGLES)
+  if (theType == GL_FRAGMENT_SHADER && isGles)
   {
-    aPrecisionHeader = theCtx->hasHighp
-                     ? "precision highp float;\n"
-                       "precision highp int;\n"
-                       "precision highp samplerBuffer;\n"
-                       "precision highp isamplerBuffer;\n"
-                     : "precision mediump float;\n"
-                       "precision mediump int;\n"
-                       "precision mediump samplerBuffer;\n"
-                       "precision mediump isamplerBuffer;\n";
+    if (toUseTexture2DForRaytracing(theCtx))
+    {
+      // 2D-fallback buffers are presented as sampler2D/isampler2D,
+      // requiring explicitly high precision to keep 32-bit texels intact
+      aPrecisionHeader = theCtx->hasHighp
+                       ? "precision highp float;\n"
+                         "precision highp int;\n"
+                         "precision highp sampler2D;\n"
+                         "precision highp isampler2D;\n"
+                       : "precision mediump float;\n"
+                         "precision mediump int;\n"
+                         "precision mediump sampler2D;\n"
+                         "precision mediump isampler2D;\n";
+    }
+    else
+    {
+      aPrecisionHeader = theCtx->hasHighp
+                       ? "precision highp float;\n"
+                         "precision highp int;\n"
+                         "precision highp samplerBuffer;\n"
+                         "precision highp isamplerBuffer;\n"
+                       : "precision mediump float;\n"
+                         "precision mediump int;\n"
+                         "precision mediump samplerBuffer;\n"
+                         "precision mediump isamplerBuffer;\n";
+    }
   }
   if (myPrefix.IsEmpty())
   {
@@ -1126,6 +1151,9 @@ TCollection_AsciiString OpenGl_View::generateShaderPrefix (const Handle(OpenGl_C
   TCollection_AsciiString aPrefixString =
     TCollection_AsciiString ("#define STACK_SIZE ") + TCollection_AsciiString (myRaytraceParameters.StackSize) + "\n" +
     TCollection_AsciiString ("#define NB_BOUNCES ") + TCollection_AsciiString (myRaytraceParameters.NbBounces);
+
+  if (toUseTexture2DForRaytracing(theGlContext))
+    aPrefixString += "\n#define THE_RAYTRACE_TEXTURE_2D"; // data buffers are presented as 2D textures instead of TBOs
 
   if (myRaytraceParameters.IsZeroToOneDepth)
   {
@@ -1465,9 +1493,11 @@ Standard_Boolean OpenGl_View::initRaytraceResources (const Standard_Integer theS
 
     if (theGlContext->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGLES)
     {
-      if (!theGlContext->IsGlGreaterEqual (3, 2))
+      if (!theGlContext->IsGlGreaterEqual (3, 2) // TBOs available since OpenGL ES 3.2
+       && (!theGlContext->IsGlGreaterEqual (3, 0)
+        || theGlContext->hasFloatBuffer == OpenGl_FeatureNotAvailable))
       {
-        return safeFailBack ("Ray-tracing requires OpenGL ES 3.2 and higher", theGlContext);
+        return safeFailBack("Ray-tracing requires OpenGL ES 3.0 and higher with float color buffers", theGlContext);
       }
     }
     else
@@ -1755,6 +1785,27 @@ Standard_Boolean OpenGl_View::initRaytraceResources (const Standard_Integer theS
 
       myUniformLocations[anIndex][OpenGl_RT_uMaxRadiance] =
         aShaderProgram->GetUniformLocation (theGlContext, "uMaxRadiance");
+
+      myUniformLocations[anIndex][OpenGl_RT_uSceneNodeInfoTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uSceneNodeInfoTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uSceneMinPointTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uSceneMinPointTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uSceneMaxPointTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uSceneMaxPointTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uSceneTransformTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uSceneTransformTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uGeometryVertexTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uGeometryVertexTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uGeometryNormalTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uGeometryNormalTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uGeometryTexCrdTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uGeometryTexCrdTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uGeometryTriangTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uGeometryTriangTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uRaytraceMaterialTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uRaytraceMaterialTexWidth");
+      myUniformLocations[anIndex][OpenGl_RT_uRaytraceLightSrcTexWidth] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uRaytraceLightSrcTexWidth");
     }
 
     theGlContext->BindProgram (myOutImageProgram);
@@ -2107,9 +2158,9 @@ Standard_Boolean OpenGl_View::uploadRaytraceData (const Handle(OpenGl_Context)& 
 {
   if (theGlContext->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGLES)
   {
-    if (!theGlContext->IsGlGreaterEqual (3, 2))
+    if (!theGlContext->IsGlGreaterEqual (3, 0))
     {
-      Message::SendFail() << "Error: OpenGL ES version is less than 3.2";
+      Message::SendFail() << "Error: OpenGL ES version is less than 3.0";
       return Standard_False;
     }
   }
@@ -2143,10 +2194,11 @@ Standard_Boolean OpenGl_View::uploadRaytraceData (const Handle(OpenGl_Context)& 
 
   if (mySceneNodeInfoTexture.IsNull()) // create scene BVH buffers
   {
-    mySceneNodeInfoTexture  = new OpenGl_TextureBuffer();
-    mySceneMinPointTexture  = new OpenGl_TextureBuffer();
-    mySceneMaxPointTexture  = new OpenGl_TextureBuffer();
-    mySceneTransformTexture = new OpenGl_TextureBuffer();
+    const bool toUseTexture2D = toUseTexture2DForRaytracing(theGlContext);
+    mySceneNodeInfoTexture  = new OpenGl_TextureBuffer(toUseTexture2D);
+    mySceneMinPointTexture  = new OpenGl_TextureBuffer(toUseTexture2D);
+    mySceneMaxPointTexture  = new OpenGl_TextureBuffer(toUseTexture2D);
+    mySceneTransformTexture = new OpenGl_TextureBuffer(toUseTexture2D);
 
     if (!mySceneNodeInfoTexture->Create  (theGlContext)
      || !mySceneMinPointTexture->Create  (theGlContext)
@@ -2160,10 +2212,11 @@ Standard_Boolean OpenGl_View::uploadRaytraceData (const Handle(OpenGl_Context)& 
 
   if (myGeometryVertexTexture.IsNull()) // create geometry buffers
   {
-    myGeometryVertexTexture = new OpenGl_TextureBuffer();
-    myGeometryNormalTexture = new OpenGl_TextureBuffer();
-    myGeometryTexCrdTexture = new OpenGl_TextureBuffer();
-    myGeometryTriangTexture = new OpenGl_TextureBuffer();
+    const bool toUseTexture2D = toUseTexture2DForRaytracing(theGlContext);
+    myGeometryVertexTexture = new OpenGl_TextureBuffer(toUseTexture2D);
+    myGeometryNormalTexture = new OpenGl_TextureBuffer(toUseTexture2D);
+    myGeometryTexCrdTexture = new OpenGl_TextureBuffer(toUseTexture2D);
+    myGeometryTriangTexture = new OpenGl_TextureBuffer(toUseTexture2D);
 
     if (!myGeometryVertexTexture->Create (theGlContext)
      || !myGeometryNormalTexture->Create (theGlContext)
@@ -2177,7 +2230,7 @@ Standard_Boolean OpenGl_View::uploadRaytraceData (const Handle(OpenGl_Context)& 
 
   if (myRaytraceMaterialTexture.IsNull()) // create material buffer
   {
-    myRaytraceMaterialTexture = new OpenGl_TextureBuffer();
+    myRaytraceMaterialTexture = new OpenGl_TextureBuffer (toUseTexture2DForRaytracing (theGlContext));
     if (!myRaytraceMaterialTexture->Create (theGlContext))
     {
       Message::SendTrace() << "Error: Failed to create buffers for material data";
@@ -2510,7 +2563,7 @@ Standard_Boolean OpenGl_View::updateRaytraceLightSources (const OpenGl_Mat4& the
 
   if (myRaytraceLightSrcTexture.IsNull()) // create light source buffer
   {
-    myRaytraceLightSrcTexture = new OpenGl_TextureBuffer();
+    myRaytraceLightSrcTexture = new OpenGl_TextureBuffer (toUseTexture2DForRaytracing (theGlContext));
   }
 
   if (myRaytraceGeometry.Sources.size() != 0 && wasUpdated)
@@ -2636,9 +2689,34 @@ Standard_Boolean OpenGl_View::setUniformState (const Standard_Integer        the
   // Set light source parameters
   const Standard_Integer aLightSourceBufferSize =
     static_cast<Standard_Integer> (myRaytraceGeometry.Sources.size());
-  
+
   theProgram->SetUniform (theGlContext,
     myUniformLocations[theProgramId][OpenGl_RT_uLightCount], aLightSourceBufferSize);
+
+  // Set widths of 2D textures presenting data buffers (2D-fallback mode)
+  if (toUseTexture2DForRaytracing (theGlContext))
+  {
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uSceneNodeInfoTexWidth],
+      mySceneNodeInfoTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uSceneMinPointTexWidth],
+      mySceneMinPointTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uSceneMaxPointTexWidth],
+      mySceneMaxPointTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uSceneTransformTexWidth],
+      mySceneTransformTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uGeometryVertexTexWidth],
+      myGeometryVertexTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uGeometryNormalTexWidth],
+      myGeometryNormalTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uGeometryTexCrdTexWidth],
+      myGeometryTexCrdTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uGeometryTriangTexWidth],
+      myGeometryTriangTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uRaytraceMaterialTexWidth],
+      myRaytraceMaterialTexture->Width2D());
+    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uRaytraceLightSrcTexWidth],
+      myRaytraceLightSrcTexture->Width2D());
+  }
 
   // Set array of 64-bit texture handles
   if (theGlContext->arbTexBindless != NULL && myRaytraceGeometry.HasTextures())

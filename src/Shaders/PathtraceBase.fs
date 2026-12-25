@@ -646,8 +646,8 @@ vec3 IntersectLight (in SRay theRay, in int theDepth, in float theHitDistance, o
   thePDF = 0.f; // PDF of sampling light sources
   for (int aLightIdx = 0; aLightIdx < uLightCount; ++aLightIdx)
   {
-    vec4 aLight = texelFetch (uRaytraceLightSrcTexture, LIGHT_POS (aLightIdx));
-    vec4 aParam = texelFetch (uRaytraceLightSrcTexture, LIGHT_PWR (aLightIdx));
+    vec4 aLight = RT_FETCH_LIGHTSRC (LIGHT_POS (aLightIdx));
+    vec4 aParam = RT_FETCH_LIGHTSRC (LIGHT_PWR (aLightIdx));
 
     // W component: 0 for infinite light and 1 for point light
     aLight.xyz -= mix (ZERO, theRay.Origin, aLight.w);
@@ -803,9 +803,9 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
       aRadiance += aThroughput * aLe * aMIS; break; // terminate path
     }
 
-    vec3 aInvTransf0 = texelFetch (uSceneTransformTexture, aTransfID + 0).xyz;
-    vec3 aInvTransf1 = texelFetch (uSceneTransformTexture, aTransfID + 1).xyz;
-    vec3 aInvTransf2 = texelFetch (uSceneTransformTexture, aTransfID + 2).xyz;
+    vec3 aInvTransf0 = RT_FETCH_TRANSFORM (aTransfID + 0).xyz;
+    vec3 aInvTransf1 = RT_FETCH_TRANSFORM (aTransfID + 1).xyz;
+    vec3 aInvTransf2 = RT_FETCH_TRANSFORM (aTransfID + 2).xyz;
 
     // compute geometrical normal
     aHit.Normal = normalize (vec3 (dot (aInvTransf0, aHit.Normal),
@@ -830,16 +830,16 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
     SBSDF aBSDF;
 
     // fetch BxDF weights
-    aBSDF.Kc = texelFetch (uRaytraceMaterialTexture, MATERIAL_KC (aTriangle.TriIndex.w));
-    aBSDF.Kd = texelFetch (uRaytraceMaterialTexture, MATERIAL_KD (aTriangle.TriIndex.w));
-    aBSDF.Ks = texelFetch (uRaytraceMaterialTexture, MATERIAL_KS (aTriangle.TriIndex.w));
-    aBSDF.Kt = texelFetch (uRaytraceMaterialTexture, MATERIAL_KT (aTriangle.TriIndex.w));
+    aBSDF.Kc = RT_FETCH_MATERIAL (MATERIAL_KC (aTriangle.TriIndex.w));
+    aBSDF.Kd = RT_FETCH_MATERIAL (MATERIAL_KD (aTriangle.TriIndex.w));
+    aBSDF.Ks = RT_FETCH_MATERIAL (MATERIAL_KS (aTriangle.TriIndex.w));
+    aBSDF.Kt = RT_FETCH_MATERIAL (MATERIAL_KT (aTriangle.TriIndex.w));
 
     // fetch Fresnel reflectance for both layers
-    aBSDF.FresnelCoat = texelFetch (uRaytraceMaterialTexture, MATERIAL_FRESNEL_COAT (aTriangle.TriIndex.w)).xyz;
-    aBSDF.FresnelBase = texelFetch (uRaytraceMaterialTexture, MATERIAL_FRESNEL_BASE (aTriangle.TriIndex.w));
+    aBSDF.FresnelCoat = RT_FETCH_MATERIAL (MATERIAL_FRESNEL_COAT (aTriangle.TriIndex.w)).xyz;
+    aBSDF.FresnelBase = RT_FETCH_MATERIAL (MATERIAL_FRESNEL_BASE (aTriangle.TriIndex.w));
 
-    vec4 anLE = texelFetch (uRaytraceMaterialTexture, MATERIAL_LE (aTriangle.TriIndex.w));
+    vec4 anLE = RT_FETCH_MATERIAL (MATERIAL_LE (aTriangle.TriIndex.w));
 
     // compute smooth normal (in parallel with fetch)
     vec3 aNormal = SmoothNormal (aHit.UV, aTriangle.TriIndex);
@@ -852,8 +852,8 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
     {
       vec2 aUVs[3];
       vec4 aTexCoord = vec4 (SmoothUV (aHit.UV, aTriangle.TriIndex, aUVs), 0.f, 1.f);
-      vec4 aTrsfRow1 = texelFetch (uRaytraceMaterialTexture, MATERIAL_TRS1 (aTriangle.TriIndex.w));
-      vec4 aTrsfRow2 = texelFetch (uRaytraceMaterialTexture, MATERIAL_TRS2 (aTriangle.TriIndex.w));
+      vec4 aTrsfRow1 = RT_FETCH_MATERIAL (MATERIAL_TRS1 (aTriangle.TriIndex.w));
+      vec4 aTrsfRow2 = RT_FETCH_MATERIAL (MATERIAL_TRS2 (aTriangle.TriIndex.w));
       aTexCoord.st = vec2 (dot (aTrsfRow1, aTexCoord),
                            dot (aTrsfRow2, aTexCoord));
 
@@ -910,8 +910,8 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
 
       int aLightIdx = min (int (floor (RandFloat() * float(uLightCount))), uLightCount - 1);
 
-      vec4 aLight = texelFetch (uRaytraceLightSrcTexture, LIGHT_POS (aLightIdx));
-      vec4 aParam = texelFetch (uRaytraceLightSrcTexture, LIGHT_PWR (aLightIdx));
+      vec4 aLight = RT_FETCH_LIGHTSRC (LIGHT_POS (aLightIdx));
+      vec4 aParam = RT_FETCH_LIGHTSRC (LIGHT_PWR (aLightIdx));
 
       // 'w' component is 0 for infinite light and 1 for point light
       aLight.xyz -= mix (ZERO, theRay.Origin, aLight.w);
@@ -949,7 +949,7 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
 
     if (aInMedium) // handle attenuation
     {
-      vec4 aScattering = texelFetch (uRaytraceMaterialTexture, MATERIAL_ABSORPT_BASE (aTriangle.TriIndex.w));
+      vec4 aScattering = RT_FETCH_MATERIAL (MATERIAL_ABSORPT_BASE (aTriangle.TriIndex.w));
 
       aThroughput *= exp (-aHit.Time * aScattering.w * (UNIT - aScattering.rgb));
     }

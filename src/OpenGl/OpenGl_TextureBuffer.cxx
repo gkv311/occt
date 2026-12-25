@@ -19,16 +19,18 @@
 #include <OpenGl_Context.hxx>
 #include <Standard_Assert.hxx>
 
+#include <cstring>
+
 IMPLEMENT_STANDARD_RTTIEXT(OpenGl_TextureBuffer, OpenGl_Buffer)
 
 // =======================================================================
 // function : OpenGl_TextureBuffer
 // purpose  :
 // =======================================================================
-OpenGl_TextureBuffer::OpenGl_TextureBuffer()
-: OpenGl_Buffer(),
-  myTextureId (NO_TEXTURE),
-  myTexFormat (GL_RGBA32F)
+OpenGl_TextureBuffer::OpenGl_TextureBuffer(bool theToUse2DFallback)
+: myTextureId(NO_TEXTURE),
+  myTexFormat(GL_RGBA32F),
+  myIs2DFallback(theToUse2DFallback)
 {
   //
 }
@@ -48,6 +50,9 @@ OpenGl_TextureBuffer::~OpenGl_TextureBuffer()
 // =======================================================================
 unsigned int OpenGl_TextureBuffer::GetTarget() const
 {
+  if (myIs2DFallback)
+    return GL_TEXTURE_2D; // 2D texture presenting linear buffer
+
   return GL_TEXTURE_BUFFER; // GL_TEXTURE_BUFFER for OpenGL 3.1+, OpenGL ES 3.2
 }
 
@@ -69,6 +74,9 @@ void OpenGl_TextureBuffer::Release (OpenGl_Context* theGlCtx)
     }
     myTextureId = NO_TEXTURE;
   }
+  my2DSize.SetValues(0, 0);
+  my2DIsDirty = false;
+  my2DData.clear();
   base_type::Release (theGlCtx);
 }
 
@@ -78,7 +86,8 @@ void OpenGl_TextureBuffer::Release (OpenGl_Context* theGlCtx)
 // =======================================================================
 bool OpenGl_TextureBuffer::Create (const Handle(OpenGl_Context)& theGlCtx)
 {
-  if (!base_type::Create (theGlCtx))
+  if (!myIs2DFallback
+   && !base_type::Create (theGlCtx))
   {
     return false;
   }
@@ -91,6 +100,65 @@ bool OpenGl_TextureBuffer::Create (const Handle(OpenGl_Context)& theGlCtx)
 }
 
 // =======================================================================
+// function : init2DFallback
+// =======================================================================
+bool OpenGl_TextureBuffer::init2DFallback(const Handle(OpenGl_Context)& theGlCtx,
+                                          const unsigned int     theComponentsNb,
+                                          const Standard_Integer theElemsNb,
+                                          const void*            theData,
+                                          const unsigned int     theDataType)
+{
+  if (theComponentsNb < 1 || theComponentsNb > 4)
+    return false; // unsupported format
+
+  myDataType     = theDataType;
+  myComponentsNb = theComponentsNb;
+  myElemsNb      = theElemsNb;
+
+  switch (theDataType)
+  {
+    case GL_FLOAT:        myTexFormat = GL_RGBA32F; break;
+    case GL_UNSIGNED_INT: myTexFormat = GL_RGBA32I; break;
+    default:
+      return false; // 2D-fallback packing supports only elements of 32-bit size
+  }
+
+  // pack elements into RGBA texels laid out row-wise
+  const int aWidth  = theElemsNb > 0 ? Min(theElemsNb, theGlCtx->MaxTextureSize()) : 0;
+  const int aHeight = aWidth > 0 ? (theElemsNb + aWidth - 1) / aWidth : 0;
+  my2DSize.SetValues(aWidth, aHeight);
+  my2DData.assign (4 * aWidth * aHeight, 0u);
+  if (theData != nullptr)
+  {
+    const Standard_Byte* aData = static_cast<const Standard_Byte*> (theData);
+    for (int anElem = 0; anElem < theElemsNb; ++anElem)
+    {
+      unsigned int* aTexel = &my2DData[anElem * 4];
+      for (unsigned int aComp = 0; aComp < theComponentsNb; ++aComp)
+      {
+        unsigned int aComp32 = 0;
+        memcpy(&aComp32, aData + (anElem * theComponentsNb + aComp) * sizeof (unsigned int), sizeof (unsigned int));
+        aTexel[aComp] = aComp32;
+      }
+    }
+  }
+
+  my2DIsDirty = true;
+  if (!Create(theGlCtx))
+    return false;
+
+  // set sampler state once; data will be uploaded lazily at BindTexture() time
+  theGlCtx->core20fwd->glActiveTexture(GL_TEXTURE0 + Graphic3d_TextureUnit_0);
+  theGlCtx->core20fwd->glBindTexture(GL_TEXTURE_2D, myTextureId);
+  theGlCtx->core20fwd->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  theGlCtx->core20fwd->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  theGlCtx->core20fwd->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  theGlCtx->core20fwd->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  theGlCtx->core20fwd->glBindTexture(GL_TEXTURE_2D, NO_TEXTURE);
+  return true;
+}
+
+// =======================================================================
 // function : Init
 // purpose  :
 // =======================================================================
@@ -99,6 +167,9 @@ bool OpenGl_TextureBuffer::Init (const Handle(OpenGl_Context)& theGlCtx,
                                  const Standard_Integer theElemsNb,
                                  const float* theData)
 {
+  if (myIs2DFallback)
+    return init2DFallback(theGlCtx, theComponentsNb, theElemsNb, theData, GL_FLOAT);
+
   if (theGlCtx->arbTBO == NULL)
   {
     return false;
@@ -145,6 +216,9 @@ bool OpenGl_TextureBuffer::Init (const Handle(OpenGl_Context)& theGlCtx,
                                  const Standard_Integer theElemsNb,
                                  const unsigned int*    theData)
 {
+  if (myIs2DFallback)
+    return init2DFallback(theGlCtx, theComponentsNb, theElemsNb, theData, GL_UNSIGNED_INT);
+
   if (theGlCtx->arbTBO == NULL)
   {
     return false;
@@ -191,6 +265,9 @@ bool OpenGl_TextureBuffer::Init (const Handle(OpenGl_Context)& theGlCtx,
                                  const Standard_Integer theElemsNb,
                                  const unsigned short*  theData)
 {
+  if (myIs2DFallback)
+    return init2DFallback(theGlCtx, theComponentsNb, theElemsNb, theData, GL_UNSIGNED_SHORT);
+
   if (theGlCtx->arbTBO == NULL)
   {
     return false;
@@ -232,6 +309,9 @@ bool OpenGl_TextureBuffer::Init (const Handle(OpenGl_Context)& theGlCtx,
                                  const Standard_Integer theElemsNb,
                                  const Standard_Byte*   theData)
 {
+  if (myIs2DFallback)
+    return init2DFallback(theGlCtx, theComponentsNb, theElemsNb, theData, GL_UNSIGNED_BYTE);
+
   if (theGlCtx->arbTBO == NULL)
   {
     return false;
@@ -265,6 +345,61 @@ bool OpenGl_TextureBuffer::Init (const Handle(OpenGl_Context)& theGlCtx,
 }
 
 // =======================================================================
+// function : subData
+// purpose  : Update part of the buffer with new data
+// =======================================================================
+bool OpenGl_TextureBuffer::subData (const Handle(OpenGl_Context)& theGlCtx,
+                                    const Standard_Integer theElemFrom,
+                                    const Standard_Integer theElemsNb,
+                                    const void*            theData,
+                                    const unsigned int     theDataType)
+{
+  if (myIs2DFallback)
+  {
+    if (my2DData.empty() || myDataType != theDataType
+     || theElemFrom < 0 || (theElemFrom + theElemsNb) > myElemsNb)
+      return false;
+
+    const Standard_Byte* aData = static_cast<const Standard_Byte*> (theData);
+    for (Standard_Integer anElem = 0; anElem < theElemsNb; ++anElem)
+    {
+      unsigned int* aTexel = &my2DData[(theElemFrom + anElem) * 4];
+      for (unsigned int aComp = 0; aComp < myComponentsNb; ++aComp)
+      {
+        unsigned int aComp32 = 0;
+        memcpy(&aComp32, aData + (anElem * myComponentsNb + aComp) * sizeof(unsigned int), sizeof(unsigned int));
+        aTexel[aComp] = aComp32;
+      }
+    }
+    my2DIsDirty = true;
+    return true;
+  }
+  return base_type::subData (theGlCtx, theElemFrom, theElemsNb, theData, theDataType);
+}
+
+// =======================================================================
+// function : flush2DFallback
+// =======================================================================
+void OpenGl_TextureBuffer::flush2DFallback (const Handle(OpenGl_Context)& theGlCtx) const
+{
+  if (!my2DIsDirty)
+    return;
+
+  switch (myTexFormat)
+  {
+    case GL_RGBA32I:
+      theGlCtx->core20fwd->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32I, my2DSize.x(), my2DSize.y(), 0,
+                                        GL_RGBA_INTEGER, GL_INT, my2DData.data());
+      break;
+    default:
+      theGlCtx->core20fwd->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, my2DSize.x(), my2DSize.y(), 0,
+                                        GL_RGBA, GL_FLOAT, my2DData.data());
+      break;
+  }
+  my2DIsDirty = false;
+}
+
+// =======================================================================
 // function : BindTexture
 // purpose  :
 // =======================================================================
@@ -273,6 +408,8 @@ void OpenGl_TextureBuffer::BindTexture (const Handle(OpenGl_Context)& theGlCtx,
 {
   theGlCtx->core20fwd->glActiveTexture (GL_TEXTURE0 + theTextureUnit);
   theGlCtx->core20fwd->glBindTexture (GetTarget(), myTextureId);
+  if (myIs2DFallback)
+    flush2DFallback(theGlCtx);
 }
 
 // =======================================================================

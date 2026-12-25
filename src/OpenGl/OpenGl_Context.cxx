@@ -1484,8 +1484,11 @@ void OpenGl_Context::init (const Standard_Boolean theIsCoreProfile)
 
   if (myGapi == Aspect_GraphicsLibrary_OpenGLES)
   {
-    // check whether ray tracing mode is supported
-    myHasRayTracing = IsGlGreaterEqual (3, 2);
+    // check whether ray tracing mode is supported;
+    // texture buffer objects are available since OpenGL ES 3.2,
+    // older versions are limited to the 2D-texture fallback requiring float color buffers
+    myHasRayTracing = IsGlGreaterEqual(3, 2)
+                   || (IsGlGreaterEqual(3, 0) && hasFloatBuffer != OpenGl_FeatureNotAvailable);
     myHasRayTracingTextures = myHasRayTracingAdaptiveSampling = myHasRayTracingAdaptiveSamplingAtomic = false;
   }
   else
