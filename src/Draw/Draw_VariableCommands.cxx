@@ -1388,9 +1388,8 @@ void  Draw::VariableCommands(Draw_Interpretor& theCommandsArg)
   Draw::Set(n,RealFirst());
   Draw::Get(n)->Protected(Standard_True);
 
-  n = "grid";
   Handle(Draw_Grid) theGrid = new Draw_Grid();
-  Draw::Set(n, theGrid);
+  Draw::Set("dgrid", theGrid);
   theGrid->Protected(Standard_True);
   
 
