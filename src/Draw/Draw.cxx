@@ -291,6 +291,12 @@ void Draw_Appli(int argc, char** argv, const FDraw_InitAppli Draw_InitAppli)
   }
 #endif
 
+  if (!Message::DefaultMessenger()->Printers().IsEmpty())
+  {
+    // initialize global messenger earlier, so that it is destruced later
+    // and messenges send from application termination will have nore changes to be delivered
+  }
+
   // *****************************************************************
   // analyze arguments
   // *****************************************************************
@@ -312,6 +318,7 @@ void Draw_Appli(int argc, char** argv, const FDraw_InitAppli Draw_InitAppli)
       std::cout << "  -v: no GUI, use virtual (off-screen) windows for viewers\n";
       std::cout << "  -dpiAware {0|1|-1}: DPI awareness of 3D viewer\n";
       std::cout << "  -i: interactive mode\n";
+      std::cout << "  -trace: enable verbose messages (shortcut for 'dtracelevel trace')\n";
       std::cout << "  -f file: execute script from file\n";
       std::cout << "  -c command args...: execute command (with optional arguments)\n\n";
       std::cout << "Options -b, -v, and -i are mutually exclusive.\n";
@@ -356,6 +363,11 @@ void Draw_Appli(int argc, char** argv, const FDraw_InitAppli Draw_InitAppli)
       // force interactive
       Draw_VirtualWindows = Standard_False;
       isInteractiveForced = Standard_True;
+    }
+    else if (anArg == "-trace")
+    {
+      if (!Message::DefaultMessenger()->Printers().IsEmpty())
+        Message::DefaultMessenger()->Printers().First()->SetTraceLevel(Message_Trace);
     }
     else if (anArg == "-f") // -f option should be LAST!
     {
