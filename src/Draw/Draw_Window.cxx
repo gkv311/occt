@@ -40,6 +40,8 @@
 
 #include <tcl.h>
 
+#include <vector>
+
 #if !defined(_WIN32)
   #include <unistd.h>
 #endif
@@ -953,6 +955,9 @@ void Draw_Window::DrawString (Standard_Integer theX, Standard_Integer theY,
 void Draw_Window::DrawSegments (const Draw_XSegment* theSegments,
                                 Standard_Integer theNbElems)
 {
+  if (theNbElems <= 0)
+    return;
+
 #ifdef _WIN32
   HDC hDC = GetDC (myWindow);
   HDC aWorkDC = myUseBuffer ? getMemDC(hDC) : hDC;
@@ -999,14 +1004,21 @@ void Draw_Window::DrawSegments (const Draw_XSegment* theSegments,
   }
   else
   {
+    // preallocate the same amount as segm[MAXSEGMENT] in Draw_Viewer.cxx
+    constexpr int MAXSEGMENT = 1000;
+    static std::vector<POINT> Points;
+    static std::vector<DWORD> Counts;
+    Points.resize(Max(theNbElems, MAXSEGMENT) * 2);
+    Counts.resize(Max(theNbElems, MAXSEGMENT), 2);
     for (int aSegIter = 0; aSegIter < theNbElems; ++aSegIter)
     {
       const Draw_XSegment& aSeg = theSegments[aSegIter];
-      const Graphic3d_Vec2i aPnt1(aSeg[0]);
-      const Graphic3d_Vec2i aPnt2(aSeg[1]);
-      MoveToEx(aWorkDC, aPnt1.x(), aPnt1.y(), nullptr);
-      LineTo  (aWorkDC, aPnt2.x(), aPnt2.y());
+      Points[aSegIter * 2 + 0].x = (LONG)aSeg[0].x();
+      Points[aSegIter * 2 + 0].y = (LONG)aSeg[0].y();
+      Points[aSegIter * 2 + 1].x = (LONG)aSeg[1].x();
+      Points[aSegIter * 2 + 1].y = (LONG)aSeg[1].y();
     }
+    PolyPolyline(aWorkDC, Points.data(), Counts.data(), (DWORD)theNbElems);
   }
   if (myUseBuffer)
   {
