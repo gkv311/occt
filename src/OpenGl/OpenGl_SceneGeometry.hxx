@@ -230,7 +230,7 @@ public:
 public: //! @name methods related to acceleration structure
 
   //! Performs post-processing of high-level scene BVH.
-  Standard_EXPORT Standard_Boolean ProcessAcceleration();
+  Standard_EXPORT Standard_Boolean ProcessAcceleration(Standard_Boolean theToParallel);
 
   //! Returns offset of bottom-level BVH for given leaf node.
   //! If the node index is not valid the function returns -1.

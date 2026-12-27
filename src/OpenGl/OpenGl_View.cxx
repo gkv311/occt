@@ -156,10 +156,6 @@ OpenGl_View::OpenGl_View (const Handle(Graphic3d_StructureManager)& theMgr,
   myRaytraceInitStatus     (OpenGl_RT_NONE),
   myIsRaytraceDataValid    (Standard_False),
   myIsRaytraceWarnTextures (Standard_False),
-  myRaytraceBVHBuilder (new BVH_BinnedBuilder<Standard_ShortReal, 3, BVH_Constants_NbBinsBest> (BVH_Constants_LeafNodeSizeAverage,
-                                                                                                BVH_Constants_MaxTreeDepth,
-                                                                                                Standard_False,
-                                                                                                OSD_Parallel::NbLogicalProcessors() + 1)),
   myRaytraceSceneRadius  (0.0f),
   myRaytraceSceneEpsilon (1.0e-6f),
   myToUpdateEnvironmentMap (Standard_False),
@@ -167,6 +163,18 @@ OpenGl_View::OpenGl_View (const Handle(Graphic3d_StructureManager)& theMgr,
   myPrevCameraApertureRadius(0.f),
   myPrevCameraFocalPlaneDist(0.f)
 {
+#if defined(__EMSCRIPTEN__)
+  // threads cannot be created from the main thread or dead-lock will happen
+  myIsRaytraceParallel = false;
+#endif
+
+  const Standard_Integer aNbBvhQueueThreads = myIsRaytraceParallel ? OSD_Parallel::NbLogicalProcessors() + 1 : 1;
+  myRaytraceBVHBuilder =
+    new BVH_BinnedBuilder<Standard_ShortReal, 3, BVH_Constants_NbBinsBest>(BVH_Constants_LeafNodeSizeAverage,
+                                                                           BVH_Constants_MaxTreeDepth,
+                                                                           Standard_False,
+                                                                           aNbBvhQueueThreads);
+
   for (int i = 0; i < Graphic3d_TypeOfBackground_NB; ++i)
   {
     myBackgrounds[i] = new OpenGl_BackgroundArray(Graphic3d_TypeOfBackground(i));

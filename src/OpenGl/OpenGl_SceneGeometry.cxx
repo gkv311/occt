@@ -190,7 +190,7 @@ struct OpenGL_BVHParallelBuilder
 // function : ProcessAcceleration
 // purpose  : Performs post-processing of high-level BVH
 // =======================================================================
-Standard_Boolean OpenGl_RaytraceGeometry::ProcessAcceleration()
+Standard_Boolean OpenGl_RaytraceGeometry::ProcessAcceleration(Standard_Boolean theToParallel)
 {
 #ifdef RAY_TRACE_PRINT_INFO
   OSD_Timer aTimer;
@@ -203,7 +203,7 @@ Standard_Boolean OpenGl_RaytraceGeometry::ProcessAcceleration()
   aTimer.Start();
 #endif
 
-  OSD_Parallel::For (0, Size(), OpenGL_BVHParallelBuilder (this));
+  OSD_Parallel::For(0, Size(), OpenGL_BVHParallelBuilder(this), !theToParallel);
 
   myBotLevelTreeDepth = 1;
 

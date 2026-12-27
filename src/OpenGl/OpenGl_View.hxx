@@ -975,6 +975,9 @@ protected: //! @name fields related to ray-tracing
   //! Builder for triangle set.
   opencascade::handle<BVH_Builder<Standard_ShortReal, 3> > myRaytraceBVHBuilder;
 
+  //! Multi-threaded processing on CPU to speed up large models.
+  Standard_Boolean myIsRaytraceParallel = true;
+
   //! Compile-time ray-tracing parameters.
   RaytracingParams myRaytraceParameters;
 

@@ -222,7 +222,7 @@ Standard_Boolean OpenGl_View::updateRaytraceGeometry (const RaytraceUpdateMode  
     myRaytraceLayerListState = myZLayers.ModificationStateOfRaytracable();
 
     // Rebuild two-level acceleration structure
-    myRaytraceGeometry.ProcessAcceleration();
+    myRaytraceGeometry.ProcessAcceleration(myIsRaytraceParallel);
 
     myRaytraceSceneRadius = 2.f /* scale factor */ * std::max (
       myRaytraceGeometry.Box().CornerMin().cwiseAbs().maxComp(),
