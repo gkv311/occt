@@ -280,6 +280,14 @@ void Cocoa_Window::Close()
     myHWindow = nullptr;
   }
 #endif
+  if (myIsEmbedded && myHView != nullptr)
+  {
+    // remove the OCCT event-handling subview from the foreign view hierarchy
+    [myHView removeFromSuperview];
+  #if !defined(HAVE_OBJC_ARC)
+    myHView = nullptr;
+  #endif
+  }
   if (myHView != nullptr)
   {
   #if !defined(HAVE_OBJC_ARC)
@@ -331,6 +339,9 @@ Standard_Boolean Cocoa_Window::IsMapped() const
 #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
   return myHView != NULL;
 #else
+  if (myIsEmbedded)
+    return myHView != NULL; // the subview is always mapped while attached to the foreign view
+
   return myHView != NULL
    &&  [[myHView window] isVisible];
 #endif
@@ -342,7 +353,7 @@ Standard_Boolean Cocoa_Window::IsMapped() const
 // =======================================================================
 void Cocoa_Window::Map() const
 {
-  if (IsVirtual())
+  if (IsVirtual() || myIsEmbedded)
   {
     return;
   }
@@ -363,6 +374,9 @@ void Cocoa_Window::Map() const
 // =======================================================================
 void Cocoa_Window::Unmap() const
 {
+  if (myIsEmbedded)
+    return;
+
   if (myHView != NULL)
   {
   #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
@@ -458,6 +472,24 @@ void Cocoa_Window::Position (Standard_Integer& theX1, Standard_Integer& theY1,
   theX2 = int(aBounds.size.width);
   theY2 = int(aBounds.size.height);
 #else
+  if (myIsEmbedded)
+  {
+    // the position of the event-handling subview within the shared window
+    // (the whole NSWindow frame would describe the host window instead)
+    const CGRect aWinRect = [myHView convertRect: [myHView bounds] toView: nullptr];
+
+    // this might be bogus in multi-monitor configurations, but should be fine for simple cases
+    const CGPoint aPoint     = {aWinRect.origin.x, getScreenBottom() - aWinRect.origin.y - aWinRect.size.height};
+    const CGPoint aBackPoint = [myHView convertPointToBacking: aPoint];
+    theX1 = int(aBackPoint.x);
+    theY1 = int(aBackPoint.y);
+
+    const CGSize aBackSize = [myHView convertSizeToBacking: aWinRect.size];
+    theX2 = int(aBackPoint.x + aBackSize.width);
+    theY2 = int(aBackPoint.y + aBackSize.height);
+    return;
+  }
+
   NSWindow* aWindow = [myHView window];
   const CGRect aWinRect = [aWindow frame];
 
@@ -847,10 +879,9 @@ static Graphic3d_Vec2d getMouseCoords (NSView*  theView,
 //! Main constructor.
 - (id ) initOcct: (Cocoa_Window* ) theOcctWin
            nsWin: (NSWindow* )     theNsWin;
-//! (Any) mouse button event handler.
-- (void ) updateMouseButtons: (NSEvent* ) theEvent
-                      button: (Aspect_VKeyMouse) theButton
-                     pressed: (bool) theIsPressed;
+//! Constructor for a subview embedded over a foreign view (e.g. Tk).
+- (id ) initOcct: (Cocoa_Window* ) theOcctWin
+      parentView: (NSView* )       theParentView;
 //! (Any) mouse button event handler.
 - (void ) updateMouseButtons: (NSEvent* ) theEvent
                       button: (Aspect_VKeyMouse) theButton
@@ -893,6 +924,61 @@ void Cocoa_Window::SetupWindowDelegate(Aspect_WindowInputListener* theListener)
 
   // should be retained by parent NSWindow
   [aView release];
+#endif
+}
+
+// =======================================================================
+// function : SetupEmbeddedDelegate
+// =======================================================================
+void Cocoa_Window::SetupEmbeddedDelegate(Aspect_WindowInputListener* theListener)
+{
+  myListener = theListener;
+#if !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+  if (myHView == nullptr)
+    return;
+
+  myIsEmbedded = true;
+
+  // an OCCT event-handling subview is added over the foreign (Tk) view;
+  // the shared NSWindow belongs to the host, so no window delegate is set,
+  // the window contentView is not replaced and the first responder is not taken
+  NSView* aParent = myHView;
+  Cocoa_EventManagerView* aView = [[Cocoa_EventManagerView alloc] initOcct: this parentView: aParent];
+  [aView setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+  [aParent addSubview: aView];
+
+  // replace the wrapped view with the OCCT subview
+#if !defined(HAVE_OBJC_ARC)
+  [myHView release];
+#endif
+  myHView = aView;
+
+  // retained by the parent view
+#if !defined(HAVE_OBJC_ARC)
+  [aView release];
+#endif
+#endif
+}
+
+// =======================================================================
+// function : SetEmbeddedFrame
+// =======================================================================
+void Cocoa_Window::SetEmbeddedFrame(Standard_Integer theX, Standard_Integer theY,
+                                    Standard_Integer theWidth, Standard_Integer theHeight)
+{
+#if !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+  if (!myIsEmbedded || myHView == nullptr)
+    return;
+
+  NSView* aParent = [myHView superview];
+  if (aParent == nullptr)
+    return;
+
+  // Tk reports top-left based coordinates; NSView uses a bottom-left origin
+  const NSRect aFrame = NSMakeRect(CGFloat(theX), CGFloat(theY),
+                                   CGFloat(theWidth), CGFloat(theHeight));
+  [myHView setFrame: aFrame];
+  DoResize();
 #endif
 }
 
@@ -956,6 +1042,30 @@ void Cocoa_Window::SetupWindowDelegate(Aspect_WindowInputListener* theListener)
 
   myOcctWin = theOcctWin;
   myPixelRatio = theOcctWin->DevicePixelRatio();
+  return self;
+}
+
+// =======================================================================
+// function : Cocoa_EventManagerView::Constructor (embedded)
+// =======================================================================
+- (id ) initOcct: (Cocoa_Window* ) theOcctWin
+      parentView: (NSView* )       theParentView
+{
+  self = [super initWithFrame: [theParentView bounds]];
+  if (self == nullptr)
+    return nullptr;
+
+  myOcctWin = theOcctWin;
+  myPixelRatio = theOcctWin->DevicePixelRatio();
+
+  // mouse-moved events without pressed buttons are dispatched by AppKit
+  // only to the window first responder, which is owned by the host (Tk);
+  // a tracking area delivers them to the subview instead
+  NSTrackingArea* aTracking = [[[NSTrackingArea alloc] initWithRect: [self bounds]
+                                                            options: NSTrackingMouseMoved | NSTrackingActiveAlways | NSTrackingInVisibleRect
+                                                              owner: self
+                                                          userInfo: nullptr] autorelease];
+  [self addTrackingArea: aTracking];
   return self;
 }
 

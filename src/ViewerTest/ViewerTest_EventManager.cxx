@@ -227,6 +227,14 @@ bool ViewerTest_EventManager::UpdateMouseButtons (const Graphic3d_Vec2i& thePoin
                                                   Aspect_VKeyFlags theModifiers,
                                                   bool theIsEmulated)
 {
+#if defined(__APPLE__)
+  // A View embedded into a Tk widget (vinit -dock) shares the NSWindow with Tk
+  // and never becomes the key window, so ProcessFocus() is never called for it;
+  // activate the View on mouse press instead.
+  if (!myView.IsNull() && theButtons != Aspect_VKeyMouse_NONE)
+    ViewerTest::ActivateView(!myView->IsSubview() ? myView : myView->ParentView(), false);
+#endif
+
   if (!myView.IsNull()
     && myMousePressed == Aspect_VKeyMouse_NONE
     && theButtons != Aspect_VKeyMouse_NONE

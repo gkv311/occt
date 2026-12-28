@@ -102,6 +102,13 @@
 
 #include <tcl.h>
 
+#if defined(__APPLE__) && defined(HAVE_TK)
+#ifndef MAC_OSX_TK
+  #define MAC_OSX_TK
+#endif
+#include <tkMacOSX.h> // Tk_MacOSXGetNSViewForDrawable
+#endif
+
 #if defined(_WIN32)
   #include <WNT_WClass.hxx>
   #include <WNT_Window.hxx>
@@ -515,6 +522,21 @@ Handle(ViewerTest_EventManager) ViewerTest::GetEventManagerForWindow(Aspect_Draw
   return anEventMgr;
 }
 
+//! Evaluate a Tcl script and return its result with restoring interpreter result afterwards,
+static TCollection_AsciiString viewerTclEval(const TCollection_AsciiString& theScript, bool& theIsOk)
+{
+  Draw_Interpretor& aDi = Draw::GetInterpretor();
+  const TCollection_AsciiString aResBackup(aDi.Result());
+  theIsOk = aDi.Eval(theScript.ToCString()) == 0;
+  TCollection_AsciiString aRes;
+  if (theIsOk)
+    aRes = aDi.Result();
+
+  aDi.Reset();
+  aDi << aResBackup;
+  return aRes;
+}
+
 //==============================================================================
 //function : ViewerInit
 //purpose  : Create the window viewer and initialize all the global variable
@@ -704,11 +726,81 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
     }
   }
 
+  // Resolve the -dock option: put the viewer window inside a Tk frame
+  bool isDocked = false;
+#if defined(_WIN32) || defined(HAVE_XLIB) || defined(__APPLE__)
+  Aspect_Drawable aDockDrawable = 0;
+  if (!theParams.DockPath.IsEmpty())
+  {
+    bool isOk = false;
+    const TCollection_AsciiString aExists =
+        viewerTclEval(TCollection_AsciiString("winfo exists ") + theParams.DockPath, isOk);
+    if (!isOk || aExists != "1")
+      throw Standard_ProgramError((TCollection_AsciiString("vinit: -dock path '") + theParams.DockPath
+                                + "' does not exist (or Tk is unavailable)").ToCString());
+
+    // Tk returns the native handle as a hex string without the 0x prefix on Windows, and with the 0x prefix on X11
+    const TCollection_AsciiString anIdStr =
+        viewerTclEval(TCollection_AsciiString("winfo id ") + theParams.DockPath, isOk);
+#if defined(_WIN32)
+    aDockDrawable = (Aspect_Drawable )strtoull(anIdStr.ToCString(), nullptr, 16);
+#elif defined(__APPLE__)
+    // Tk on Aqua does not document return format, in practice it carries the pointer as "0x..." hex,
+    // bare hex or a signed 32-bit decimal to Drawable structure
+    const char* anIdRaw = anIdStr.ToCString();
+    char* anIdEnd = nullptr;
+    unsigned long long anIdVal = strtoull(anIdRaw, &anIdEnd, 0);
+    if (anIdEnd == anIdRaw || *anIdEnd != '\0')
+      anIdVal = strtoull(anIdRaw, &anIdEnd, 16); // not fully parsed as decimal or 0x-hex - retry as bare hex
+
+    if (anIdEnd != anIdRaw && *anIdEnd == '\0')
+    {
+      if ((anIdVal >> 32) == 0xFFFFFFFFull)
+        anIdVal &= 0xFFFFFFFFull; // negative decimal wraps into sign-extended 64-bit; reduce it back to 32-bit pointer
+
+    #if defined(HAVE_TK)
+      aDockDrawable = (Aspect_Drawable )Tk_MacOSXGetNSViewForDrawable((Drawable)anIdVal);
+    #endif
+    }
+#else
+    aDockDrawable = (Aspect_Drawable )strtoull(anIdStr.ToCString(), nullptr, 0);
+#endif
+    if (isOk && aDockDrawable != 0)
+    {
+      // If the frame is already occupied by another view, close that view first.
+      const TCollection_AsciiString aTakeOver =
+          TCollection_AsciiString("if {[info exists ::_vwin_dock(") + theParams.DockPath
+                                + ")]} { catch {vclose $::_vwin_dock(" + theParams.DockPath + ")} }";
+      viewerTclEval(aTakeOver, isOk);
+
+      // Use the frame size for the initial window size
+      // (logical Tk pixels are already physical pixels when the process is DPI-aware).
+      const TCollection_AsciiString aWidthStr  =
+          viewerTclEval(TCollection_AsciiString("winfo width ") + theParams.DockPath, isOk);
+      const TCollection_AsciiString aHeightStr =
+          viewerTclEval(TCollection_AsciiString("winfo height ") + theParams.DockPath, isOk);
+      if (isOk && aWidthStr.IntegerValue() > 0 && aHeightStr.IntegerValue() > 0)
+        aPxSize.SetValues(aWidthStr.IntegerValue(), aHeightStr.IntegerValue());
+
+      isDocked = true;
+    }
+    else
+    {
+      // create undocked view anyway
+      Draw::GetInterpretor() << "\nError: cannot get native handle of -dock path '"
+                             << theParams.DockPath << "'\n";
+    }
+  }
+#else
+  (void)viewerTclEval;
+#endif
+
   //Dispose the window if input parameters are default
   if (!ViewerTest_myViews.IsEmpty()
     && theParams.ParentView.IsNull()
     && theParams.Offset.x() == 0
-    && theParams.Offset.y() == 0)
+    && theParams.Offset.y() == 0
+    && theParams.DockPath.IsEmpty())
   {
     Standard_Integer aTop = 0, aLeft = 0, aRight = 0, aBottom = 0;
     TCollection_AsciiString anOverlappedViewId("");
@@ -801,11 +893,27 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
     static Handle(WNT_WClass) aWClass = new WNT_WClass("GW3D_Class", (Standard_Address )AdvViewerWindowProc,
                                                        CS_VREDRAW | CS_HREDRAW, 0, 0,
                                                        ::LoadCursor(NULL, IDC_ARROW));
-    Handle(WNT_Window) aWin = new WNT_Window(aTitle.ToCString(), aWClass,
-                                             isVirtual ? WS_POPUP : WS_OVERLAPPEDWINDOW,
-                                             (int )aPxTopLeft.x(), (int )aPxTopLeft.y(),
-                                             (int )aPxSize.x(), (int )aPxSize.y(),
-                                             Quantity_NOC_BLACK);
+    Handle(WNT_Window) aWin;
+    if (isDocked)
+    {
+      // Docked viewer is created as a child of the Tk frame
+      aWin = new WNT_Window(aTitle.ToCString(), aWClass,
+                            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+                            0, 0, (int )aPxSize.x(), (int )aPxSize.y(),
+                            Quantity_NOC_BLACK, aDockDrawable);
+      // Prevent the Tk frame from erasing the area under the viewer child (avoids flicker on frame repaints)
+      const LONG_PTR aFrameStyle = ::GetWindowLongPtrW((HWND )aDockDrawable, GWL_STYLE);
+      if ((aFrameStyle & WS_CLIPCHILDREN) == 0)
+        ::SetWindowLongPtrW((HWND )aDockDrawable, GWL_STYLE, aFrameStyle | WS_CLIPCHILDREN);
+    }
+    else
+    {
+      aWin = new WNT_Window(aTitle.ToCString(), aWClass,
+                            isVirtual ? WS_POPUP : WS_OVERLAPPEDWINDOW,
+                            (int )aPxTopLeft.x(), (int )aPxTopLeft.y(),
+                            (int )aPxSize.x(), (int )aPxSize.y(),
+                            Quantity_NOC_BLACK);
+    }
     aWin->RegisterRawInputDevices(WNT_Window::RawInputMask_SpaceMouse);
     if (Draw_DpiAware == 0)
       aWin->SetIgnoreDpi(true);
@@ -834,16 +942,37 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
                                      aTitle.ToCString(),
                                      (int )aPxTopLeft.x(), (int )aPxTopLeft.y(),
                                      (int )aPxSize.x(), (int )aPxSize.y());
+      if (isDocked)
+      {
+        // The window is created unmapped and is mapped later in ViewerInit.
+        // Reparenting it into the Tk frame before mapping keeps the window
+        // manager out of interaction, so the window appears directly inside
+        // the frame (no decorations, no top-level placement).
+        ::Display* aDisp = (::Display* )anXDispCon->GetDisplayAspect();
+        XReparentWindow(aDisp, (Window )VT_GetWindow()->NativeHandle(), (Window )aDockDrawable, 0, 0);
+        XFlush(aDisp);
+      }
     }
     #endif
   #elif defined(__APPLE__)
-    Handle(Cocoa_Window) aWin = new Cocoa_Window();
-    aWin->SetVirtual(isVirtual);
-    if (Draw_DpiAware == 0)
-      aWin->SetIgnoreDpi(true);
+    Handle(Cocoa_Window) aWin;
+    if (isDocked)
+    {
+      // Docked viewer wraps the NSView of the Tk frame and adds an OCCT event-handling subview over it
+      aWin = new Cocoa_Window((NSView* )aDockDrawable);
+      aWin->SetupEmbeddedDelegate(nullptr); // input listener will be set later on
+      aWin->SetEmbeddedFrame(0, 0, aPxSize.x(), aPxSize.y());
+    }
+    else
+    {
+      aWin = new Cocoa_Window();
+      aWin->SetVirtual(isVirtual);
+      if (Draw_DpiAware == 0)
+        aWin->SetIgnoreDpi(true);
 
-    aWin->Create(aTitle.ToCString(), Graphic3d_Vec2i(aPxTopLeft), Graphic3d_Vec2i(aPxSize));
-    aWin->SetupWindowDelegate(nullptr); // input listener will be set later on
+      aWin->Create(aTitle.ToCString(), Graphic3d_Vec2i(aPxTopLeft), Graphic3d_Vec2i(aPxSize));
+      aWin->SetupWindowDelegate(nullptr); // input listener will be set later on
+    }
     VT_GetWindow() = aWin;
   #elif defined(__EMSCRIPTEN__)
     // current EGL implementation in Emscripten supports only one global WebGL canvas returned by Module.canvas property;
@@ -873,7 +1002,7 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
   }
 
   // View setup
-  Handle(V3d_View) aView;
+  Handle(ViewerTest_V3dView) aView;
   if (!theParams.ViewToClone.IsNull())
   {
     aView = new ViewerTest_V3dView (a3DViewer, theParams.ViewToClone);
@@ -882,6 +1011,7 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
   {
     aView = new ViewerTest_V3dView (a3DViewer, a3DViewer->DefaultTypeOfView());
   }
+  aView->SetDocked(isDocked);
 
   aView->View()->SetSubviewComposer (theParams.IsComposer);
   if (!theParams.ParentView.IsNull())
@@ -899,6 +1029,26 @@ TCollection_AsciiString ViewerTest::ViewerInit (const ViewerTest_VinitParams& th
   Handle(ViewerTest_EventManager) anEventMgr = new ViewerTest_EventManager (aView, ViewerTest::GetAISContext());
   ViewerTest_myEventManagers.Bind (aViewNames.GetViewName(), anEventMgr);
   VT_GetWindow()->SetListener(anEventMgr.get());
+
+  // For a docked view, install Tcl bindings keeping the viewer window in sync:
+  // follow the frame size, close the view when the frame is destroyed, and register the frame occupancy
+#if defined(_WIN32) || defined(HAVE_XLIB) || defined(__APPLE__)
+  if (isDocked)
+  {
+    bool isOk = false;
+    const TCollection_AsciiString aViewName = aViewNames.GetViewName();
+    TCollection_AsciiString aBind = TCollection_AsciiString("bind ") + theParams.DockPath
+                                  + " <Configure> {catch {vwinmove " + aViewName
+                                  + " 0 0 [winfo width " + theParams.DockPath
+                                  + "] [winfo height " + theParams.DockPath + "]}}";
+    viewerTclEval(aBind, isOk);
+    aBind = TCollection_AsciiString("bind ") + theParams.DockPath
+          + " <Destroy> {if {\"%W\" eq \"" + theParams.DockPath + "\"} {catch {vclose " + aViewName
+          + "}; unset -nocomplain ::_vwin_dock(" + theParams.DockPath + ")}}";
+    viewerTclEval(aBind, isOk);
+    viewerTclEval(TCollection_AsciiString("set ::_vwin_dock(") + theParams.DockPath + ") " + aViewName, isOk);
+  }
+#endif
 
   // Setup for X11 or NT
   SetDisplayConnection (ViewerTest::CurrentView()->Viewer()->Driver()->GetDisplayConnection());
@@ -1112,6 +1262,11 @@ static void applyVinitGeometry(const Handle(V3d_View)& theView,
 
   if (theView->IsSubview())
     return; // not handled for now
+
+  Handle(ViewerTest_V3dView) aVView = Handle(ViewerTest_V3dView)::DownCast(theView);
+  if (!aVView.IsNull() && aVView->IsDocked()) {
+    return;
+  }
 
   // convert parameters into pixels the same way as at view creation within ViewerTest::ViewerInit()
   Graphic3d_Vec2i aScreenSize;
@@ -1349,6 +1504,10 @@ static int VInit (Draw_Interpretor& theDi, Standard_Integer theArgsNb, const cha
         aParams.ParentView = aParams.ParentView->ParentView();
       }
     }
+    else if (anArgIt + 1 < theArgsNb && anArgCase == "-dock")
+    {
+      aParams.DockPath = theArgVec[++anArgIt];
+    }
     // old syntax
     else if (ViewerTest::SplitParameter (anArg, aName, aValue))
     {
@@ -1405,19 +1564,37 @@ static int VInit (Draw_Interpretor& theDi, Standard_Integer theArgsNb, const cha
     WNT_Window::SetThreadDpiAware(aDpiAware == 1);
   }
 #else
+#if !defined(HAVE_XLIB) && !defined(__APPLE__)
+  if (!aParams.DockPath.IsEmpty())
+  {
+    Message::SendFail() << "Syntax error: -dock is supported on Windows, Xlib and macOS only";
+    return 1;
+  }
+#endif
+#endif
+  if (!aParams.DockPath.IsEmpty()
+   && (!aParams.ParentView.IsNull() || aParams.IsVirtual))
+  {
+    Message::SendFail() << "Syntax error: -dock cannot be combined with -subview/-parent/-virtual";
+    return 1;
+  }
   (void )aDpiAware;
-#if !defined(HAVE_XLIB)
+#if !defined(_WIN32) && !defined(HAVE_XLIB)
   if (!aParams.DisplayName.IsEmpty())
   {
     aParams.DisplayName.Clear();
     Message::SendWarning() << "Warning: display parameter will be ignored.\n";
   }
 #endif
-#endif
 
   ViewerTest_Names aViewNames (aParams.ViewName);
   if (ViewerTest_myViews.IsBound1 (aViewNames.GetViewName()))
   {
+    if (!aParams.DockPath.IsEmpty())
+    {
+      Message::SendWarning() << "Warning: -dock is ignored for the already existing view '"
+                          << aViewNames.GetViewName() << "'.\n";
+    }
     applyVinitGeometry(ViewerTest_myViews.Find1(aViewNames.GetViewName()), aParams);
     TCollection_AsciiString aCommand = TCollection_AsciiString ("vactivate ") + aViewNames.GetViewName();
     theDi.Eval (aCommand.ToCString());
@@ -1963,6 +2140,125 @@ static int VClose (Draw_Interpretor& /*theDi*/,
   }
 
   return 0;
+}
+
+//! Move and resize the viewer window defined by its name;
+//! for a view docked into a Tk frame (vinit -dock) the position is relative to the frame
+//! and it is normally driven by the <Configure> binding installed by vinit.
+static int VWinMove(Draw_Interpretor& theDi,
+                    Standard_Integer  theArgsNb,
+                    const char**      theArgVec)
+{
+  if (theArgsNb != 6)
+  {
+    theDi << "Syntax error: expected arguments: vwinmove view_id left top width height\n";
+    return 1;
+  }
+
+#if !defined(_WIN32) && !defined(HAVE_XLIB) && !defined(__APPLE__)
+  Message::SendFail() << "Error: " << theArgVec[0] << " is supported on Windows, Xlib and macOS only";
+  return 1;
+#elif defined(_WIN32)
+  ViewerTest_Names aViewName(theArgVec[1]);
+  Handle(V3d_View) aView = ViewerTest_myViews.Find1(aViewName.GetViewName());
+  if (aView.IsNull())
+  {
+    theDi << "Syntax error: the view with name '" << theArgVec[1] << "' does not exist\n";
+    return 1;
+  }
+
+  Standard_Integer aLeft = 0, aTop = 0, aWidth = 0, aHeight = 0;
+  if (!Draw::ParseInteger(theArgVec[2], aLeft)
+   || !Draw::ParseInteger(theArgVec[3], aTop)
+   || !Draw::ParseInteger(theArgVec[4], aWidth)
+   || !Draw::ParseInteger(theArgVec[5], aHeight))
+  {
+    theDi << "Syntax error: expected integer coordinates and size\n";
+    return 1;
+  }
+  if (aWidth <= 0 || aHeight <= 0)
+    return 0; // skip meaningless sizes (e.g. the frame is not laid out yet)
+
+  WNT_Window* aWin = dynamic_cast<WNT_Window*>(aView->Window().get());
+  if (aWin == nullptr || aWin->HWindow() == NULL)
+  {
+    Message::SendFail() << "Error: the view '" << theArgVec[1] << "' has no native window";
+    return 1;
+  }
+  if (!::MoveWindow((HWND )aWin->HWindow(), aLeft, aTop, aWidth, aHeight, TRUE))
+  {
+    Message::SendFail() << "Error: MoveWindow failed for the view '" << theArgVec[1] << "'";
+    return 1;
+  }
+  return 0;
+#elif defined(__APPLE__)
+  ViewerTest_Names aViewName(theArgVec[1]);
+  Handle(V3d_View) aView = ViewerTest_myViews.Find1(aViewName.GetViewName());
+  if (aView.IsNull())
+  {
+    theDi << "Syntax error: the view with name '" << theArgVec[1] << "' does not exist\n";
+    return 1;
+  }
+
+  Standard_Integer aLeft = 0, aTop = 0, aWidth = 0, aHeight = 0;
+  if (!Draw::ParseInteger(theArgVec[2], aLeft)
+   || !Draw::ParseInteger(theArgVec[3], aTop)
+   || !Draw::ParseInteger(theArgVec[4], aWidth)
+   || !Draw::ParseInteger(theArgVec[5], aHeight))
+  {
+    theDi << "Syntax error: expected integer coordinates and size\n";
+    return 1;
+  }
+  if (aWidth <= 0 || aHeight <= 0)
+    return 0; // skip meaningless sizes (e.g. the frame is not laid out yet)
+
+  Cocoa_Window* aWin = dynamic_cast<Cocoa_Window*>(aView->Window().get());
+  if (aWin == nullptr || !aWin->IsEmbedded())
+  {
+    Message::SendFail() << "Error: the view '" << theArgVec[1] << "' is not docked into a Tk widget";
+    return 1;
+  }
+  aWin->SetEmbeddedFrame(aLeft, aTop, aWidth, aHeight);
+  return 0;
+#else
+  ViewerTest_Names aViewName(theArgVec[1]);
+  Handle(V3d_View) aView = ViewerTest_myViews.Find1(aViewName.GetViewName());
+  if (aView.IsNull())
+  {
+    theDi << "Syntax error: the view with name '" << theArgVec[1] << "' does not exist\n";
+    return 1;
+  }
+
+  Standard_Integer aLeft = 0, aTop = 0, aWidth = 0, aHeight = 0;
+  if (!Draw::ParseInteger(theArgVec[2], aLeft)
+   || !Draw::ParseInteger(theArgVec[3], aTop)
+   || !Draw::ParseInteger(theArgVec[4], aWidth)
+   || !Draw::ParseInteger(theArgVec[5], aHeight))
+  {
+    theDi << "Syntax error: expected integer coordinates and size\n";
+    return 1;
+  }
+  if (aWidth <= 0 || aHeight <= 0)
+    return 0; // skip meaningless sizes (e.g. the frame is not laid out yet)
+
+  Xw_Window* aWin = dynamic_cast<Xw_Window*>(aView->Window().get());
+  if (aWin == nullptr || aWin->XWindow() == 0)
+  {
+    Message::SendFail() << "Error: the view '" << theArgVec[1] << "' has no native window";
+    return 1;
+  }
+  Handle(Xw_DisplayConnection) anXDispCon = Handle(Xw_DisplayConnection)::DownCast(aWin->DisplayConnection());
+  if (anXDispCon.IsNull())
+  {
+    Message::SendFail() << "Error: the view '" << theArgVec[1] << "' has no X display connection";
+    return 1;
+  }
+  // The position is relative to the parent window; for a docked view it is
+  // the Tk frame and the binding always passes 0 0.
+  XMoveResizeWindow((Display* )anXDispCon->GetDisplayAspect(), (Window )aWin->XWindow(), aLeft, aTop, aWidth, aHeight);
+  XFlush((Display* )anXDispCon->GetDisplayAspect());
+  return 0;
+#endif
 }
 
 //==============================================================================
@@ -2511,6 +2807,18 @@ static LRESULT WINAPI AdvViewerWindowProc (HWND theWinHandle,
       }
       return 0;
     }
+    case WM_MOUSEACTIVATE:
+    {
+      // Docked (child) windows never receive WM_ACTIVATE, so the view
+      // activation on mouse click is handled here. DefWindowProc will
+      // return MA_ACTIVATE.
+      if (VT_GetWindow().IsNull()
+       || (HWND )VT_GetWindow()->NativeHandle() != theWinHandle)
+      {
+        ActivateView (FindViewIdByWindowHandle (theWinHandle));
+      }
+      break;
+    }
     default:
     {
       Handle(ViewerTest_EventManager) anEventMgr = ViewerTest::GetEventManagerForWindow(Aspect_Drawable(theWinHandle));
@@ -2623,6 +2931,14 @@ int ViewerMainLoop (Standard_Integer theNbArgs, const char** theArgVec)
       Handle(ViewerTest_EventManager) anEventMgr = ViewerTest::GetEventManagerForWindow(Aspect_Drawable(aReport.xany.window));
       if (anEventMgr.IsNull())
         break;
+
+      if (aReport.type == ButtonPress)
+      {
+        // A view docked into a Tk frame (vinit -dock) never receives FocusIn
+        // (the window manager focuses the top-level window of another client),
+        // so activate the view on mouse click as well.
+        ActivateView(FindViewIdByWindowHandle(aReport.xany.window));
+      }
 
       const V3d_View* aParentView = anEventMgr->View()->IsSubview() ? anEventMgr->View()->ParentView() : anEventMgr->View().get();
       if (Xw_Window* aWin = dynamic_cast<Xw_Window*>(aParentView->Window().get()))
@@ -15024,6 +15340,7 @@ vinit [-name viewName] [-left leftPx] [-top topPx] [-width widthPx] [-height hei
       [-exitOnClose] [-closeOnEscape] [-cloneActive] [-virtual {0|1}]=0 [-2d_mode {0|1}]=0
       [-display displayName] [-dpiAware {0|1}]=0 [-wayland {0|1}=0]
       [-subview] [-parent OtherView] [-composer {0|1}]=0 [-margins DX DY]=0
+      [-dock tkWidgetPath]
 Creates new View window with specified name viewName.
 By default the new view is created in the viewer and in graphic driver shared with active view.
 If the view with the same name already exists, the view is just activated,
@@ -15043,6 +15360,10 @@ Display name will be used within creation of graphic driver, when specified.
  -virtual create an offscreen window within interactive session
  -subview create a subview within another view
  -2d_mode when on, view will not react on rotate scene events
+ -dock    put the viewer window inside the Tk widget given by path
+          (frame or toplevel); the viewer will follow the widget size and
+          the view will be closed when the widget is destroyed
+          (cannot be combined with -subview/-parent/-virtual).
  -dpiAware override dpi aware hint (Windows platform)
 Moving/resizing of existing window is not supported on Wayland and is best-effort on macOS.
 Additional commands for operations with views: vclose, vactivate, vviewlist.
@@ -15059,6 +15380,14 @@ or vclose ALL - to remove all created views
 vactivate view_id [-noUpdate]
 Activates view(viewer window) defined by its view_id.
 )" /* [vactivate] */);
+
+  addCmd ("vwinmove", VWinMove, /* [vwinmove] */ R"(
+vwinmove view_id left top width height
+Moves and resizes the viewer window defined by its view_id.
+For a view docked into a Tk frame (vinit -dock) the position is relative
+to the frame and it is normally driven by the <Configure> binding installed
+by vinit, so this command is rarely needed manually.
+)" /* [vwinmove] */);
 
   addCmd ("vviewlist", VViewList, /* [vviewlist] */ R"(
 vviewlist [format={tree, long}]=tree

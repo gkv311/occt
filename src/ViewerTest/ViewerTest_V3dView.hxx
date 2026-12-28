@@ -36,6 +36,12 @@ public:
   //! Sets 2D mode for the view
   void SetView2DMode (bool the2dMode) { myIs2dMode = the2dMode; }
 
+  //! Returns true if view is docked into Tk widget.
+  bool IsDocked() const { return myIsDocked; }
+
+  //! Sets flag that view is docked into Tk widget or not.
+  void SetDocked(bool theIsDocked) { myIsDocked = theIsDocked; }
+
 public:
 
   //! Returns true if active view in 2D mode.
@@ -46,7 +52,8 @@ public:
 
 private:
 
-  Standard_Boolean myIs2dMode; //!< 2D mode flag
+  bool myIs2dMode = false; //!< 2D mode flag
+  bool myIsDocked = false; //!< docked into Tk widget
 
 };
 

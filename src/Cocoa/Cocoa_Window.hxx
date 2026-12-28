@@ -185,6 +185,23 @@ public:
   //! Setup default delegator redirecting Cocoa events to Aspect_WindowInputListener.
   Standard_EXPORT void SetupWindowDelegate(Aspect_WindowInputListener* theListener);
 
+  //! Setup event handling for a window embedded into a foreign view hierarchy (e.g. a Tk widget):
+  //! an OCCT event-handling subview is added over the wrapped view.
+  //! The shared NSWindow belongs to the host application, so no window delegate is set,
+  //! the window contentView is not replaced and the first responder is not taken from the host.
+  Standard_EXPORT void SetupEmbeddedDelegate(Aspect_WindowInputListener* theListener);
+
+  //! Move/resize the event-handling subview of an embedded window.
+  //! The coordinates are top-left based (as reported by Tk),
+  //! while NSView uses a bottom-left origin. Normally the subview is kept in sync
+  //! with the host view automatically through autoresizing.
+  Standard_EXPORT void SetEmbeddedFrame(Standard_Integer theX, Standard_Integer theY,
+                                        Standard_Integer theWidth, Standard_Integer theHeight);
+
+  //! Return TRUE if the window is embedded into a foreign view hierarchy.
+  //! @sa SetupEmbeddedDelegate()
+  bool IsEmbedded() const { return myIsEmbedded; }
+
 protected:
 
 #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
@@ -198,6 +215,7 @@ protected:
   Standard_Integer myXRight = 0;
   Standard_Integer myYBottom = 0;
   bool             myIsDpiUnaware = false;
+  bool             myIsEmbedded = false;
 
 public:
 

@@ -43,6 +43,7 @@ struct ViewerTest_VinitParams
 {
   TCollection_AsciiString ViewName;
   TCollection_AsciiString DisplayName;
+  TCollection_AsciiString DockPath;
   Handle(V3d_View) ViewToClone;
   Handle(V3d_View) ParentView;
   Graphic3d_Vec2d  Offset;

@@ -119,6 +119,43 @@ fillloadmenu
 
 source [file join $dir Move.tcl]
 
+# dock 3D Viewer window into the main DRAW window (see vinit -dock)
+proc dock3dviewer {} {
+  if {[info procs vinit] == ""} { catch { pload VISUALIZATION } }
+
+  set aViewFrame .viewer3d
+  # if a view is already docked into the frame, just activate it
+  if {[info exists ::_vwin_dock($aViewFrame)]} {
+    set aViewName $::_vwin_dock($aViewFrame)
+    if {![catch {vactivate $aViewName -noUpdate}]} {
+      return
+    }
+    unset -nocomplain ::_vwin_dock($aViewFrame)
+  }
+  if {![winfo exists $aViewFrame]} {
+    frame $aViewFrame
+  }
+  pack $aViewFrame -side top -fill both -expand 1
+  # the main window hosts just the menu bar otherwise - give the viewer some room
+  wm geometry . "[expr {int([winfo screenwidth .] * 0.6)}]x[expr {int([winfo screenheight .] * 0.6)}]+10+10"
+  # Tk on X11 creates the frame X window lazily on mapping - ensure it exists
+  # before vinit -dock resolves the window id for reparenting
+  update idletasks
+  # create or re-create View1
+  set aViewName "Driver1/Viewer1/View1"
+  if {![catch {vactivate $aViewName -noUpdate}]} {
+    vclose $aViewName 1
+  }
+
+  if {[catch {vinit $aViewName -dock $aViewFrame} res] || [string match "*Error*" $res]} {
+    puts "Warning: dock3dviewer: failed to create docked 3D Viewer: $res"
+    pack forget $aViewFrame
+    return
+  }
+}
+
+addmenu Views "3D Viewer" dock3dviewer
+addmenuitem Views   "separator"
 addmenuitem Views {checkbutton -label "Extended view commands" \
     -command ShowHideExtCommands -variable ShowExtCommands -onvalue 1 -offvalue 0}
 addmenuitem Views   "separator"
@@ -339,9 +376,27 @@ proc vsamples {} {
   pack .samples.right.botframe.button -fill none -pady [uiScale 10]
 }
 
+proc draw_reset_viewer {} {
+  catch {
+    if { [string match {Driver1/Viewer1/View1 } [vviewlist long]] } {
+      vactivate Driver1/Viewer1/View1
+    } else {
+      vclose ALL
+    }
+  }
+  catch {vremove -all};
+  catch {vclear};
+  
+  if {[info procs vinit] == ""} { catch { pload VISUALIZATION } }
+
+  dock3dviewer
+  vbackground BLACK
+  vraytrace 0
+}
+
 #Fills the textbox in "Samples" window
 proc fillsampletext {fname} {
-  .samples.right.botframe.button configure -state normal -command "lower .samples;catch {vclose ALL};catch {vremove -all}; catch {vclear}; source -encoding utf-8 {$fname}"
+  .samples.right.botframe.button configure -state normal -command "lower .samples; draw_reset_viewer; source -encoding utf-8 {$fname}"
   .samples.right.textframe.text configure -state normal
   .samples.right.textframe.text delete 0.0 end
   set chan [open "$fname"]
