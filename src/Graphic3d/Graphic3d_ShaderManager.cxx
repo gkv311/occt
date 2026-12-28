@@ -1814,7 +1814,7 @@ Handle(Graphic3d_ShaderProgram) Graphic3d_ShaderManager::getStdProgramPhong (con
   aSrcFrag += TCollection_AsciiString()
     + EOL
     + aSrcFragGetVertColor
-    + EOL"vec3  Normal;"
+    + EOL"vec3  Normal = vec3 (0.0);"
     + aLights
     + aSrcFragGetColor
     + EOL
