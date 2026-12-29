@@ -22,6 +22,9 @@
 #include <BRepMesh_ShapeTool.hxx>
 #include <Standard_ErrorHandler.hxx>
 
+#include <algorithm>
+#include <vector>
+
 IMPLEMENT_STANDARD_RTTIEXT(BRepMesh_BaseMeshAlgo, IMeshTools_MeshAlgo)
 
 //=======================================================================
@@ -258,6 +261,10 @@ Handle(Poly_Triangulation) BRepMesh_BaseMeshAlgo::collectTriangles()
 
   Handle(Poly_Triangulation) aRes = new Poly_Triangulation();
   aRes->ResizeTriangles (aTriangles.Extent(), false);
+
+  if (myParameters.SortNodes)
+    sortUsedNodes();
+
   IMeshData::IteratorOfMapOfInteger aTriIt(aTriangles);
   for (Standard_Integer aTriangeId = 1; aTriIt.More(); aTriIt.Next(), ++aTriangeId)
   {
@@ -280,7 +287,108 @@ Handle(Poly_Triangulation) BRepMesh_BaseMeshAlgo::collectTriangles()
   }
   aRes->ResizeNodes (myUsedNodes->Extent(), false);
   aRes->AddUVNodes();
+
+  if (myParameters.SortTriangles)
+    sortTriangles(aRes);
+
   return aRes;
+}
+
+//=======================================================================
+//function : sortUsedNodes
+//purpose  :
+//=======================================================================
+void BRepMesh_BaseMeshAlgo::sortUsedNodes()
+{
+  // Ensure that all nodes referenced by triangles of the domain are bound
+  // in the map of used nodes.
+  const IMeshData::MapOfInteger& aTriangles = myStructure->ElementsOfDomain();
+  for (IMeshData::IteratorOfMapOfInteger aTriIt(aTriangles); aTriIt.More(); aTriIt.Next())
+  {
+    Standard_Integer aNode[3];
+    myStructure->ElementNodes(myStructure->GetElement(aTriIt.Key()), aNode);
+    for (Standard_Integer i = 0; i < 3; ++i)
+    {
+      if (!myUsedNodes->IsBound(aNode[i]))
+        myUsedNodes->Bind(aNode[i], 0);
+    }
+  }
+
+  // Sort nodes in projection on vector (1, 1) in UV space (see also ComparatorOfVertexOfDelaun in BRepMesh_Delaun).
+  // Note that the data structure may operate on scaled UV points,
+  // so raw UV points returned by getNodePoint2d are used for comparison.
+  std::vector<Standard_Integer> aNodeIds;
+  aNodeIds.reserve(myUsedNodes->Extent());
+  for (DMapOfIntegerInteger::Iterator aNodeIt(*myUsedNodes); aNodeIt.More(); aNodeIt.Next())
+    aNodeIds.push_back(aNodeIt.Key());
+
+  std::sort(aNodeIds.begin(), aNodeIds.end(),
+            [this](Standard_Integer theLeft, Standard_Integer theRight)
+  {
+    const gp_Pnt2d aLeft  = getNodePoint2d(myStructure->GetNode(theLeft));
+    const gp_Pnt2d aRight = getNodePoint2d(myStructure->GetNode(theRight));
+    if (aLeft.X() + aLeft.Y() != aRight.X() + aRight.Y())
+      return aLeft.X() + aLeft.Y() < aRight.X() + aRight.Y();
+
+    if (aLeft.X() != aRight.X())
+      return aLeft.X() < aRight.X();
+
+    if (aLeft.Y() != aRight.Y())
+      return aLeft.Y() < aRight.Y();
+
+    return theLeft < theRight;
+  });
+
+  for (Standard_Integer aSortedListIt = 0; aSortedListIt < (Standard_Integer )aNodeIds.size(); ++aSortedListIt)
+    myUsedNodes->Bind(aNodeIds[aSortedListIt], aSortedListIt + 1);
+
+  // Update node indices in pcurves to follow the new numbering.
+  for (Standard_Integer aWireIt = 0; aWireIt < myDFace->WiresNb(); ++aWireIt)
+  {
+    const IMeshData::IWireHandle& aDWire = myDFace->GetWire(aWireIt);
+    if (aDWire->IsSet(IMeshData_SelfIntersectingWire))
+      continue;
+
+    for (Standard_Integer aEdgeIt = 0; aEdgeIt < aDWire->EdgesNb(); ++aEdgeIt)
+    {
+      const IMeshData::IEdgeHandle&   aDEdge  = aDWire->GetEdge(aEdgeIt);
+      const IMeshData::IPCurveHandle& aPCurve = aDEdge->GetPCurve(
+        myDFace.get(), aDWire->GetEdgeOrientation(aEdgeIt));
+
+      for (Standard_Integer aPointIt = 0; aPointIt < aPCurve->ParametersNb(); ++aPointIt)
+        aPCurve->GetIndex(aPointIt) = myUsedNodes->Find(aPCurve->GetIndex(aPointIt));
+    }
+  }
+}
+
+//=======================================================================
+//function : sortTriangles
+//purpose  :
+//=======================================================================
+void BRepMesh_BaseMeshAlgo::sortTriangles(
+  const Handle(Poly_Triangulation)& theTriangulation)
+{
+  const Standard_Integer aNbTriangles = theTriangulation->NbTriangles();
+  std::vector<Poly_Triangle> aTriangles;
+  aTriangles.reserve(aNbTriangles);
+  for (Standard_Integer aTriId = 1; aTriId <= aNbTriangles; ++aTriId)
+  {
+    aTriangles.push_back(theTriangulation->Triangle(aTriId));
+  }
+
+  std::sort(aTriangles.begin(), aTriangles.end(),
+            [](const Poly_Triangle& theLeft, const Poly_Triangle& theRight)
+  {
+    Standard_Integer aL[3], aR[3];
+    theLeft.Get (aL[0], aL[1], aL[2]);
+    theRight.Get (aR[0], aR[1], aR[2]);
+    return std::lexicographical_compare(aL, aL + 3, aR, aR + 3);
+  });
+
+  for (Standard_Integer aTriId = 1; aTriId <= aNbTriangles; ++aTriId)
+  {
+    theTriangulation->SetTriangle(aTriId, aTriangles[aTriId - 1]);
+  }
 }
 
 //=======================================================================

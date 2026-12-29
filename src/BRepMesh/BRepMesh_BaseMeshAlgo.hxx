@@ -129,6 +129,12 @@ private:
   //! Collects nodes to output data.
   void collectNodes(const Handle(Poly_Triangulation)& theTriangulation);
 
+  //! Sorts used nodes in projection on vector (1, 1) in UV space of face.
+  void sortUsedNodes();
+
+  //! Sorts triangles in lexicographic order of their nodes.
+  void sortTriangles(const Handle(Poly_Triangulation)& theTriangulation);
+
 private:
   typedef NCollection_Shared<NCollection_DataMap<Standard_Integer, Standard_Integer> > DMapOfIntegerInteger;
 

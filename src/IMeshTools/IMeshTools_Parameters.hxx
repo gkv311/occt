@@ -39,7 +39,9 @@ struct IMeshTools_Parameters {
     CleanModel (Standard_True),
     AdjustMinSize (Standard_False),
     ForceFaceDeflection (Standard_False),
-    AllowQualityDecrease (Standard_False)
+    AllowQualityDecrease (Standard_False),
+    SortNodes (Standard_False),
+    SortTriangles (Standard_False)
   {
   }
 
@@ -104,6 +106,19 @@ struct IMeshTools_Parameters {
   //! Allows/forbids the decrease of the quality of the generated mesh
   //! over the existing one.
   Standard_Boolean                                 AllowQualityDecrease;
+
+  //! Sorts mesh nodes (their indices in the final triangulation) in projection
+  //! on vector (1, 1) in UV space of face, similar to ComparatorOfVertexOfDelaun
+  //! used in BRepMesh_Delaun. Sorting is performed at the final stage of the
+  //! algorithm, so the triangulation itself is not affected, only the numbering
+  //! of nodes. It makes node numbering deterministic and ordered by node
+  //! location. Disabled by default.
+  Standard_Boolean                                 SortNodes;
+
+  //! Sorts triangles (their order in the final triangulation) in lexicographic
+  //! order of node indices. The order of nodes within each triangle is kept.
+  //! Disabled by default.
+  Standard_Boolean                                 SortTriangles;
 };
 
 #endif
