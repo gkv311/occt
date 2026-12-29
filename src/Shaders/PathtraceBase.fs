@@ -859,11 +859,11 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
 
       if (anLE.w >= 0.0)
       {
-        anLE.rgb *= textureLod (sampler2D (uTextureSamplers[int (anLE.w)]), aTexCoord.st, 0.0).rgb;
+        anLE.rgb *= rtSampleTexture (int (anLE.w), aTexCoord.st).rgb;
       }
       if (aBSDF.Kt.w >= 0.0)
       {
-        vec2 aTexMetRough = textureLod (sampler2D (uTextureSamplers[int (aBSDF.Kt.w)]), aTexCoord.st, 0.0).bg;
+        vec2 aTexMetRough = rtSampleTexture (int (aBSDF.Kt.w), aTexCoord.st).bg;
         float aPbrMetal = aTexMetRough.x;
         float aPbrRough2 = aTexMetRough.y * aTexMetRough.y;
         aBSDF.Ks.a *= aPbrRough2;
@@ -873,7 +873,7 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
       }
       if (aBSDF.Kd.w >= 0.0)
       {
-        vec4 aTexColor = textureLod (sampler2D (uTextureSamplers[int (aBSDF.Kd.w)]), aTexCoord.st, 0.0);
+        vec4 aTexColor = rtSampleTexture (int (aBSDF.Kd.w), aTexCoord.st);
         vec3 aDiff = aTexColor.rgb * aTexColor.a;
         aBSDF.Kd.rgb *= aDiff;
         aBSDF.FresnelBase.rgb *= aDiff;
@@ -892,7 +892,7 @@ vec4 PathTrace (in SRay theRay, in vec3 theInverse, in int theNbSamples)
           aUVs[i] = vec2 (dot (aTrsfRow1, vec4(aUVs[i], 0.0, 1.0)),
                           dot (aTrsfRow2, vec4(aUVs[i], 0.0, 1.0)));
         }
-        vec3 aMapNormalValue = textureLod (sampler2D (uTextureSamplers[int (aBSDF.FresnelBase.w)]), aTexCoord.st, 0.0).xyz;
+        vec3 aMapNormalValue = rtSampleTexture (int (aBSDF.FresnelBase.w), aTexCoord.st).xyz;
         mat2 aDeltaUVMatrix = mat2 (aUVs[1] - aUVs[0], aUVs[1] - aUVs[2]);
         mat2x3 aDeltaVectorMatrix = mat2x3 (aTriangle.Points[1] - aTriangle.Points[0], aTriangle.Points[1] - aTriangle.Points[2]);
         aNormal = TangentSpaceNormal (aDeltaUVMatrix, aDeltaVectorMatrix, aMapNormalValue, aNormal, true);

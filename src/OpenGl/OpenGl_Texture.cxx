@@ -1002,6 +1002,118 @@ bool OpenGl_Texture::Init3D (const Handle(OpenGl_Context)& theCtx,
 }
 
 // =======================================================================
+// function : Init2DArray
+// purpose  :
+// =======================================================================
+bool OpenGl_Texture::Init2DArray (const Handle(OpenGl_Context)& theCtx,
+                                  const OpenGl_TextureFormat&   theFormat,
+                                  const Graphic3d_Vec2i&        theSizeXY,
+                                  const Standard_Integer        theNbLayers,
+                                  const void*                   thePixels)
+{
+  if (theCtx->Functions()->glTexImage3D == NULL)
+  {
+    theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                         "Error: three-dimensional textures are not supported by hardware.");
+    return false;
+  }
+  if (theNbLayers < 1)
+  {
+    theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                         "Error: 2D array texture of 0 layers cannot be created.");
+    return false;
+  }
+  if (!Create (theCtx))
+  {
+    return false;
+  }
+
+  myTarget = GL_TEXTURE_2D_ARRAY;
+  myNbSamples = 1;
+  myMaxMipLevel = 0;
+
+  const Graphic3d_Vec2i aSizeXY = theSizeXY.cwiseMin (Graphic3d_Vec2i (theCtx->MaxTextureSize()));
+  if (aSizeXY != theSizeXY)
+  {
+    theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                         "Error: 2D array texture dimensions exceed hardware limits.");
+    Release (theCtx.get());
+    Unbind (theCtx);
+    return false;
+  }
+  Bind (theCtx);
+
+  if (theFormat.DataType() == GL_FLOAT
+  && !theCtx->arbTexFloat)
+  {
+    theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                         "Error: floating-point textures are not supported by hardware.");
+    Release (theCtx.get());
+    Unbind (theCtx);
+    return false;
+  }
+
+  myTextFormat  = theFormat.PixelFormat();
+  mySizedFormat = theFormat.InternalFormat();
+
+  // setup the alignment
+  OpenGl_UnpackAlignmentSentry::Reset (*theCtx);
+
+  if (theCtx->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGL)
+  {
+    theCtx->Functions()->glTexImage3D (GL_PROXY_TEXTURE_2D_ARRAY, 0, mySizedFormat,
+                                       aSizeXY.x(), aSizeXY.y(), theNbLayers, 0,
+                                       theFormat.PixelFormat(), theFormat.DataType(), NULL);
+    theCtx->core11fwd->glGetError(); // reset error state left by proxy query
+
+    GLint aTestWidth = 0, aTestHeight = 0, aTestDepth = 0;
+    theCtx->core11fwd->glGetTexLevelParameteriv (GL_PROXY_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH,  &aTestWidth);
+    theCtx->core11fwd->glGetTexLevelParameteriv (GL_PROXY_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_HEIGHT, &aTestHeight);
+    theCtx->core11fwd->glGetTexLevelParameteriv (GL_PROXY_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_DEPTH,  &aTestDepth);
+    theCtx->core11fwd->glGetError();
+    if (aTestWidth == 0 || aTestHeight == 0 || aTestDepth == 0)
+    {
+      theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                           TCollection_AsciiString ("Error: 2D array texture proxy ")
+                           + aSizeXY.x() + "x" + aSizeXY.y() + "x" + theNbLayers
+                           + " IF: " + OpenGl_TextureFormat::FormatFormat (mySizedFormat)
+                           + " PF: " + OpenGl_TextureFormat::FormatFormat (theFormat.PixelFormat())
+                           + " DT: " + OpenGl_TextureFormat::FormatDataType (theFormat.DataType())
+                           + " has been rejected.");
+      Unbind (theCtx);
+      Release (theCtx.get());
+      return false;
+    }
+  }
+
+  applyDefaultSamplerParams (theCtx);
+  theCtx->core11fwd->glGetError(); // reset error state left by sampler parameters
+  theCtx->Functions()->glTexImage3D (myTarget, 0, mySizedFormat,
+                                     aSizeXY.x(), aSizeXY.y(), theNbLayers, 0,
+                                     theFormat.PixelFormat(), theFormat.DataType(), thePixels);
+
+  const GLenum aTexImgErr = theCtx->core11fwd->glGetError();
+  if (aTexImgErr != GL_NO_ERROR)
+  {
+    theCtx->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                         TCollection_AsciiString ("Error: 2D array texture ") + aSizeXY.x() + "x" + aSizeXY.y() + "x" + theNbLayers
+                                               + " IF: " + OpenGl_TextureFormat::FormatFormat (mySizedFormat)
+                                               + " PF: " + OpenGl_TextureFormat::FormatFormat (theFormat.PixelFormat())
+                                               + " DT: " + OpenGl_TextureFormat::FormatDataType (theFormat.DataType())
+                                               + " can not be created with error " + OpenGl_Context::FormatGlError (aTexImgErr)
+                                               + " [" + myResourceId +"]");
+    Unbind (theCtx);
+    Release (theCtx.get());
+    return false;
+  }
+
+  mySize.SetValues (aSizeXY.x(), aSizeXY.y(), theNbLayers);
+
+  Unbind (theCtx);
+  return true;
+}
+
+// =======================================================================
 // function : InitCubeMap
 // purpose  :
 // =======================================================================

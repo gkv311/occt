@@ -196,6 +196,13 @@ public:
                                const Graphic3d_Vec3i&        theSizeXYZ,
                                const void*                   thePixels);
 
+  //! Initializes 2D array texture with specified format, size and number of layers.
+  Standard_EXPORT bool Init2DArray (const Handle(OpenGl_Context)& theCtx,
+                                    const OpenGl_TextureFormat&   theFormat,
+                                    const Graphic3d_Vec2i&        theSizeXY,
+                                    const Standard_Integer        theNbLayers,
+                                    const void*                   thePixels);
+
   //! @return true if texture was generated within mipmaps
   Standard_Boolean HasMipmaps() const { return myMaxMipLevel > 0; }
 

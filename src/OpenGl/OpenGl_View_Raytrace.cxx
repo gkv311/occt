@@ -16,6 +16,7 @@
 #include <OpenGl_View.hxx>
 
 #include <Graphic3d_TextureParams.hxx>
+#include <Graphic3d_TextureSet.hxx>
 #include <OpenGl_BackgroundArray.hxx>
 #include <OpenGl_FrameBuffer.hxx>
 #include <OpenGl_PrimitiveArray.hxx>
@@ -64,6 +65,332 @@ namespace
   static const Graphic3d_TextureUnit OpenGl_RT_PrevAccumTexture = Graphic3d_TextureUnit_12;
 
   static const Graphic3d_TextureUnit OpenGl_RT_RaytraceDepthTexture = Graphic3d_TextureUnit_13;
+
+  //! Texture units for 2D array textures packing texture maps passed to
+  //! ray-tracing shaders as regular samplers (fallback for hardware without
+  //! bindless textures). Units 11..13 are reserved for FSAA input, accumulation
+  //! and depth textures used by ray-tracing and post-processing programs,
+  //! so array textures are put to units 14 and 15 to avoid sampler type
+  //! conflicts when the same units are reused for other textures at draws
+  //! of non-ray-tracing programs.
+  static const Graphic3d_TextureUnit OpenGl_RT_RaytraceMaterialMapsBase = Graphic3d_TextureUnit_14;
+
+  //! Texture unit for the data 2D array texture of the array-texture fallback.
+  static const Graphic3d_TextureUnit OpenGl_RT_RaytraceDataMapsTexture = Graphic3d_TextureUnit_15;
+
+  //! Returns class of texture map to split textures between two 2D array textures:
+  //! 0 - color (sRGB-decoded) textures, 1 - data (linear values) textures.
+  static Standard_Integer rtTextureMapClass (const Graphic3d_TextureRoot& theRoot)
+  {
+    return theRoot.IsColorMap() ? 0 : 1;
+  }
+
+  //! Reads image pixel into four channels in memory order (0.0..1.0 range,
+  //! zeros for channels missing in the image format).
+  static void rtReadPixelChannels (const Image_PixMap&  theImage,
+                                   const Standard_Byte* thePixel,
+                                   GLfloat              theChannels[4])
+  {
+    for (int aCompIter = 0; aCompIter < 4; ++aCompIter)
+    {
+      theChannels[aCompIter] = 0.0f;
+    }
+    switch (theImage.Format())
+    {
+      case Image_Format_Gray:
+      case Image_Format_Alpha:
+      {
+        theChannels[0] = GLfloat (thePixel[0]) / 255.0f;
+        break;
+      }
+      case Image_Format_RGB:
+      case Image_Format_RGB32:
+      {
+        for (int aCompIter = 0; aCompIter < 3; ++aCompIter)
+        {
+          theChannels[aCompIter] = GLfloat (thePixel[aCompIter]) / 255.0f;
+        }
+        break;
+      }
+      case Image_Format_BGR:
+      case Image_Format_BGR32:
+      {
+        theChannels[0] = GLfloat (thePixel[2]) / 255.0f;
+        theChannels[1] = GLfloat (thePixel[1]) / 255.0f;
+        theChannels[2] = GLfloat (thePixel[0]) / 255.0f;
+        break;
+      }
+      case Image_Format_RGBA:
+      {
+        for (int aCompIter = 0; aCompIter < 4; ++aCompIter)
+        {
+          theChannels[aCompIter] = GLfloat (thePixel[aCompIter]) / 255.0f;
+        }
+        break;
+      }
+      case Image_Format_BGRA:
+      {
+        theChannels[0] = GLfloat (thePixel[2]) / 255.0f;
+        theChannels[1] = GLfloat (thePixel[1]) / 255.0f;
+        theChannels[2] = GLfloat (thePixel[0]) / 255.0f;
+        theChannels[3] = GLfloat (thePixel[3]) / 255.0f;
+        break;
+      }
+      case Image_Format_GrayF:
+      case Image_Format_AlphaF:
+      {
+        theChannels[0] = *reinterpret_cast<const GLfloat*> (thePixel);
+        break;
+      }
+      case Image_Format_RGF:
+      {
+        for (int aCompIter = 0; aCompIter < 2; ++aCompIter)
+        {
+          theChannels[aCompIter] = reinterpret_cast<const GLfloat*> (thePixel)[aCompIter];
+        }
+        break;
+      }
+      case Image_Format_RGBF:
+      {
+        for (int aCompIter = 0; aCompIter < 3; ++aCompIter)
+        {
+          theChannels[aCompIter] = reinterpret_cast<const GLfloat*> (thePixel)[aCompIter];
+        }
+        break;
+      }
+      case Image_Format_BGRF:
+      {
+        theChannels[0] = reinterpret_cast<const GLfloat*> (thePixel)[2];
+        theChannels[1] = reinterpret_cast<const GLfloat*> (thePixel)[1];
+        theChannels[2] = reinterpret_cast<const GLfloat*> (thePixel)[0];
+        break;
+      }
+      case Image_Format_RGBAF:
+      {
+        for (int aCompIter = 0; aCompIter < 4; ++aCompIter)
+        {
+          theChannels[aCompIter] = reinterpret_cast<const GLfloat*> (thePixel)[aCompIter];
+        }
+        break;
+      }
+      case Image_Format_BGRAF:
+      {
+        theChannels[0] = reinterpret_cast<const GLfloat*> (thePixel)[2];
+        theChannels[1] = reinterpret_cast<const GLfloat*> (thePixel)[1];
+        theChannels[2] = reinterpret_cast<const GLfloat*> (thePixel)[0];
+        theChannels[3] = reinterpret_cast<const GLfloat*> (thePixel)[3];
+        break;
+      }
+      case Image_Format_GrayF_half:
+      case Image_Format_RGF_half:
+      {
+        const int aNbComps = theImage.Format() == Image_Format_GrayF_half ? 1 : 2;
+        for (int aCompIter = 0; aCompIter < aNbComps; ++aCompIter)
+        {
+          theChannels[aCompIter] = Image_PixMap::ConvertFromHalfFloat (reinterpret_cast<const uint16_t*> (thePixel)[aCompIter]);
+        }
+        break;
+      }
+      case Image_Format_RGBAF_half:
+      {
+        for (int aCompIter = 0; aCompIter < 4; ++aCompIter)
+        {
+          theChannels[aCompIter] = Image_PixMap::ConvertFromHalfFloat (reinterpret_cast<const uint16_t*> (thePixel)[aCompIter]);
+        }
+        break;
+      }
+      case Image_Format_Gray16:
+      {
+        theChannels[0] = GLfloat (*reinterpret_cast<const uint16_t*> (thePixel)) / 65535.0f;
+        break;
+      }
+      case Image_Format_UNKNOWN:
+      {
+        break;
+      }
+    }
+    for (int aCompIter = 0; aCompIter < 4; ++aCompIter)
+    {
+      theChannels[aCompIter] = Min (Max (theChannels[aCompIter], 0.0f), 1.0f);
+    }
+  }
+
+  //! Encodes linear value into sRGB (inverse of hardware sRGB decoding).
+  static GLfloat rtEncodeSRGB (const GLfloat theValue)
+  {
+    return theValue <= 0.0031308f
+         ? theValue * 12.92f
+         : 1.055f * GLfloat (pow (theValue, 1.0 / 2.4)) - 0.055f;
+  }
+
+  //! Packs image pixel into 8-bit RGBA canvas pixel preserving GL sampling
+  //! semantics of the source texture format (linear values are re-encoded
+  //! into sRGB when stored within sRGB array texture).
+  static void rtPackPixel (const OpenGl_TextureFormat& theFormat,
+                           const bool                  theToEncodeSRGB,
+                           const GLfloat               theSrc[4],
+                           Standard_Byte               theDst[4])
+  {
+    const GLint anInternalFormat = theFormat.InternalFormat();
+    if (anInternalFormat == GL_ALPHA8
+     || anInternalFormat == GL_ALPHA)
+    {
+      theDst[0] = 0;
+      theDst[1] = 0;
+      theDst[2] = 0;
+      theDst[3] = Standard_Byte (theSrc[0] * 255.0f + 0.5f);
+      return;
+    }
+    if (anInternalFormat == GL_LUMINANCE8
+     || anInternalFormat == GL_LUMINANCE)
+    {
+      for (int aCompIter = 0; aCompIter < 3; ++aCompIter)
+      {
+        const GLfloat aValue = theToEncodeSRGB ? rtEncodeSRGB (theSrc[0]) : theSrc[0];
+        theDst[aCompIter] = Standard_Byte (aValue * 255.0f + 0.5f);
+      }
+      theDst[3] = 255;
+      return;
+    }
+    const Standard_Integer aNbComps = theFormat.NbComponents();
+    for (int aCompIter = 0; aCompIter < 3; ++aCompIter)
+    {
+      GLfloat aValue = aCompIter < aNbComps ? theSrc[aCompIter] : 0.0f;
+      if (theToEncodeSRGB)
+      {
+        aValue = rtEncodeSRGB (aValue);
+      }
+      theDst[aCompIter] = Standard_Byte (aValue * 255.0f + 0.5f);
+    }
+    theDst[3] = aNbComps == 4 ? Standard_Byte (theSrc[3] * 255.0f + 0.5f) : 255;
+  }
+
+  //! Packs texture map sources into a 2D array texture
+  //! (missing sources and empty layer list result in white pixels).
+  static bool rtPack2DArrayTexture (const Handle(OpenGl_Context)& theGlContext,
+                                    const std::vector<Handle(Graphic3d_TextureRoot)>& theLayers,
+                                    const OpenGl_TextureFormat& theArrayFormat,
+                                    const Handle(OpenGl_Texture)& theArrayTexture)
+  {
+    const Standard_Integer aMaxLayers = theGlContext->MaxTextureArrayLayers();
+    if (aMaxLayers < 1)
+    {
+      return false;
+    }
+    const Standard_Integer aNbLayers = Max (1, Min (Standard_Integer (theLayers.size()), aMaxLayers));
+
+    // load images and compute common canvas size
+    Graphic3d_Vec2i aCanvasSize (1, 1);
+    std::vector<Handle(Image_PixMap)> anImages (aNbLayers);
+    for (Standard_Integer aLayerIter = 0; aLayerIter < Standard_Integer (theLayers.size()) && aLayerIter < aNbLayers; ++aLayerIter)
+    {
+      anImages[aLayerIter] = theLayers[aLayerIter]->GetImage (theGlContext->SupportedTextureFormats());
+      if (!anImages[aLayerIter].IsNull())
+      {
+        aCanvasSize.x() = Max (aCanvasSize.x(), Standard_Integer (anImages[aLayerIter]->SizeX()));
+        aCanvasSize.y() = Max (aCanvasSize.y(), Standard_Integer (anImages[aLayerIter]->SizeY()));
+      }
+    }
+    aCanvasSize = aCanvasSize.cwiseMin (Graphic3d_Vec2i (theGlContext->MaxTextureSize()));
+
+    // gather sampler parameters shared by the whole array
+    bool anAllNearest = true;
+    bool aToRepeat = false;
+    if (!theLayers.empty())
+    {
+      aToRepeat = theLayers.front()->GetParams()->IsRepeat();
+      for (Standard_Integer aLayerIter = 0; aLayerIter < Standard_Integer (theLayers.size()); ++aLayerIter)
+      {
+        if (theLayers[aLayerIter]->GetParams()->Filter() != Graphic3d_TOTF_NEAREST)
+        {
+          anAllNearest = false;
+        }
+      }
+    }
+    Handle(Graphic3d_TextureParams) aParams = new Graphic3d_TextureParams();
+    aParams->SetFilter (anAllNearest ? Graphic3d_TOTF_NEAREST : Graphic3d_TOTF_BILINEAR);
+    aParams->SetRepeat (aToRepeat);
+    theArrayTexture->Sampler()->SetParameters (aParams);
+
+    // rescale images into a common 8-bit RGBA canvas
+    std::vector<Standard_Byte> aCanvas (Standard_Size (aCanvasSize.x()) * Standard_Size (aCanvasSize.y())
+                                      * Standard_Size (aNbLayers) * 4);
+    for (Standard_Integer aLayerIter = 0; aLayerIter < aNbLayers; ++aLayerIter)
+    {
+      Standard_Byte* aLayerDst = &aCanvas[Standard_Size (aLayerIter) * Standard_Size (aCanvasSize.x())
+                                                       * Standard_Size (aCanvasSize.y()) * 4];
+      for (Standard_Size aPixelIter = 0; aPixelIter < Standard_Size (aCanvasSize.x()) * Standard_Size (aCanvasSize.y()); ++aPixelIter)
+      {
+        aLayerDst[aPixelIter * 4 + 0] = 255;
+        aLayerDst[aPixelIter * 4 + 1] = 255;
+        aLayerDst[aPixelIter * 4 + 2] = 255;
+        aLayerDst[aPixelIter * 4 + 3] = 255;
+      }
+      const Handle(Image_PixMap)& anImage = anImages[aLayerIter];
+      if (anImage.IsNull()
+       || anImage->SizeX() < 1
+       || anImage->SizeY() < 1)
+      {
+        continue;
+      }
+      const OpenGl_TextureFormat aSrcFormat = OpenGl_TextureFormat::FindFormat (theGlContext, anImage->Format(),
+                                                                                theLayers[aLayerIter]->IsColorMap());
+      if (!aSrcFormat.IsValid())
+      {
+        continue;
+      }
+      const bool toEncodeSRGB = theArrayFormat.IsSRGB()
+                             && !aSrcFormat.IsSRGB();
+      const Standard_Integer aSrcWidth  = Standard_Integer (anImage->SizeX());
+      const Standard_Integer aSrcHeight = Standard_Integer (anImage->SizeY());
+      for (Standard_Integer aRowIter = 0; aRowIter < aCanvasSize.y(); ++aRowIter)
+      {
+        // Image_PixMap accessors address rows from top, while canvas rows are
+        // uploaded as-is (v=0 points to the first row in memory, same as regular
+        // 2D textures) - hence pass image row from bottom for bottom-up images
+        const Standard_Integer aSrcRow = aRowIter * aSrcHeight / aCanvasSize.y();
+        const Standard_Integer aSrcRowTop = anImage->IsTopDown()
+                                          ? aSrcRow
+                                          : aSrcHeight - 1 - aSrcRow;
+        Standard_Byte* aDstRow = aLayerDst + Standard_Size (aRowIter) * Standard_Size (aCanvasSize.x()) * 4;
+        for (Standard_Integer aColIter = 0; aColIter < aCanvasSize.x(); ++aColIter)
+        {
+          const Standard_Integer aSrcCol = aColIter * aSrcWidth / aCanvasSize.x();
+          GLfloat aChannels[4];
+          rtReadPixelChannels (*anImage, anImage->RawValueXY (aSrcCol, aSrcRowTop), aChannels);
+          rtPackPixel (aSrcFormat, toEncodeSRGB, aChannels, aDstRow + aColIter * 4);
+        }
+      }
+    }
+
+    return theArrayTexture->Init2DArray (theGlContext, theArrayFormat, aCanvasSize, aNbLayers, aCanvas.data());
+  }
+
+
+  //! Returns the number of texture samplers to allocate for a single texture class
+  //! of ray-tracing shaders (textures are split into color and data classes).
+  static Standard_Integer rtNbTextureSamplers (const Handle(OpenGl_Context)& theGlContext,
+                                               const Standard_Integer        theNbTextures,
+                                               const bool                    theUseBindlessTextures)
+  {
+    Standard_Integer aLimit = 0;
+    if (theUseBindlessTextures)
+    {
+      // bindless handles are passed as uniform arrays of uvec2 (one per texture class);
+      // an array element occupies one vec4 slot in default uniform packing,
+      // reserve a portion of fragment uniform storage for other uniforms
+      GLint aMaxComponents = 0;
+      theGlContext->core11fwd->glGetIntegerv (GL_MAX_FRAGMENT_UNIFORM_COMPONENTS, &aMaxComponents);
+      aLimit = (aMaxComponents / 4 - 64) / 2;
+    }
+    else
+    {
+      // texture maps are packed as layers into a pair of 2D array textures
+      // (color and data), the limit applies to each array texture
+      aLimit = theGlContext->MaxTextureArrayLayers();
+    }
+    return Max (0, Min (theNbTextures, aLimit));
+  }
 
   //! Returns true when ray-tracing data buffers should be presented as plain 2D textures
   //! (fallback for OpenGL ES 3.0 / WebGL 2.0 contexts lacking texture buffer objects).
@@ -438,37 +765,48 @@ OpenGl_RaytraceMaterial OpenGl_View::convertMaterial (const OpenGl_Aspects* theA
   if (theGlContext->HasRayTracingTextures())
   {
     // write texture ID to diffuse w-components
-    for (OpenGl_TextureSet::Iterator aTexIter (aTextureSet); aTexIter.More(); aTexIter.Next())
+    const Handle(Graphic3d_TextureSet)& aSrcTextureSet = theAspect->Aspect()->TextureSet();
+    Graphic3d_TextureSet::Iterator aSrcIter (aSrcTextureSet);
+    for (OpenGl_TextureSet::Iterator aTexIter (aTextureSet); aSrcIter.More() && aTexIter.More(); aSrcIter.Next(), aTexIter.Next())
     {
       const Handle(OpenGl_Texture)& aTexture = aTexIter.Value();
+      if (aTexture.IsNull()
+       || aSrcIter.Value().IsNull())
+      {
+        continue;
+      }
+
+      const Standard_Integer aClassId = rtTextureMapClass (*aSrcIter.Value());
+      const Standard_Integer aTextureId = myRaytraceGeometry.AddTextureLayer (aSrcIter.Value().get(), aClassId);
+      if (theGlContext->arbTexBindless != NULL)
+      {
+        // register texture for bindless handles regardless of the current rendering
+        // parameters, so that switching ToUseBindlessTextures at runtime keeps
+        // texture handles up-to-date and never leaves invalid (-1) entries
+        myRaytraceGeometry.AddTexture (aTexture, aClassId);
+      }
+
       if (aTexIter.Unit() == Graphic3d_TextureUnit_BaseColor)
       {
         buildTextureTransform (aTexture->Sampler()->Parameters(), aResMat.TextureTransform);
-        aResMat.Diffuse.w() = aResMat.BSDF.Kd.w() = static_cast<Standard_ShortReal> (myRaytraceGeometry.AddTexture (aTexture));
+        aResMat.Diffuse.w() = aResMat.BSDF.Kd.w() = static_cast<Standard_ShortReal> (aTextureId);
       }
       else if (aTexIter.Unit() == Graphic3d_TextureUnit_MetallicRoughness)
       {
         buildTextureTransform (aTexture->Sampler()->Parameters(), aResMat.TextureTransform);
-        aResMat.BSDF.Kt.w() = static_cast<Standard_ShortReal> (myRaytraceGeometry.AddTexture (aTexture));
+        aResMat.BSDF.Kt.w() = static_cast<Standard_ShortReal> (aTextureId);
       }
       else if (aTexIter.Unit() == Graphic3d_TextureUnit_Emissive)
       {
         buildTextureTransform (aTexture->Sampler()->Parameters(), aResMat.TextureTransform);
-        aResMat.BSDF.Le.w() = static_cast<Standard_ShortReal> (myRaytraceGeometry.AddTexture (aTexture));
+        aResMat.BSDF.Le.w() = static_cast<Standard_ShortReal> (aTextureId);
       }
       else if (aTexIter.Unit() == Graphic3d_TextureUnit_Normal)
       {
         buildTextureTransform (aTexture->Sampler()->Parameters(), aResMat.TextureTransform);
-        aResMat.BSDF.FresnelBase.w() = static_cast<Standard_ShortReal> (myRaytraceGeometry.AddTexture (aTexture));
+        aResMat.BSDF.FresnelBase.w() = static_cast<Standard_ShortReal> (aTextureId);
       }
     }
-  }
-  else if (!myIsRaytraceWarnTextures)
-  {
-    theGlContext->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_PORTABILITY, 0, GL_DEBUG_SEVERITY_HIGH,
-                               "Warning: texturing in Ray-Trace requires GL_ARB_bindless_texture extension which is missing. "
-                               "Please try to update graphics card driver. At the moment textures will be ignored.");
-    myIsRaytraceWarnTextures = Standard_True;
   }
 
   return aResMat;
@@ -1044,20 +1382,28 @@ TCollection_AsciiString OpenGl_View::ShaderSource::Source (const Handle(OpenGl_C
                          "precision highp int;\n"
                          "precision highp sampler2D;\n"
                          "precision highp isampler2D;\n"
+                         "precision highp sampler2DArray;\n"
                        : "precision mediump float;\n"
                          "precision mediump int;\n"
                          "precision mediump sampler2D;\n"
-                         "precision mediump isampler2D;\n";
+                         "precision mediump isampler2D;\n"
+                         "precision mediump sampler2DArray;\n";
     }
     else
     {
+      // sampler2D precision is needed for texture maps passed as regular
+      // samplers on platforms without bindless textures
       aPrecisionHeader = theCtx->hasHighp
                        ? "precision highp float;\n"
                          "precision highp int;\n"
+                         "precision highp sampler2D;\n"
+                         "precision highp sampler2DArray;\n"
                          "precision highp samplerBuffer;\n"
                          "precision highp isamplerBuffer;\n"
                        : "precision mediump float;\n"
                          "precision mediump int;\n"
+                         "precision mediump sampler2D;\n"
+                         "precision mediump sampler2DArray;\n"
                          "precision mediump samplerBuffer;\n"
                          "precision mediump isamplerBuffer;\n";
     }
@@ -1171,10 +1517,45 @@ TCollection_AsciiString OpenGl_View::generateShaderPrefix (const Handle(OpenGl_C
 
   // If OpenGL driver supports bindless textures and texturing
   // is actually used, activate texturing in ray-tracing mode
-  if (myRaytraceParameters.UseBindlessTextures && theGlContext->arbTexBindless != NULL)
+  if (myRaytraceParameters.UseTextures && myRaytraceParameters.NbTextureSamplers > 0)
   {
-    aPrefixString += TCollection_AsciiString ("\n#define USE_TEXTURES") +
-      TCollection_AsciiString ("\n#define MAX_TEX_NUMBER ") + TCollection_AsciiString (OpenGl_RaytraceGeometry::MAX_TEX_NUMBER);
+    aPrefixString += "\n#define USE_TEXTURES";
+    if (myRaytraceParameters.UseBindlessTextures)
+    {
+      aPrefixString += TCollection_AsciiString ("\n#define MAX_TEX_NUMBER ") + TCollection_AsciiString (myRaytraceParameters.NbTextureSamplers) +
+                       "\n#define THE_RAYTRACE_BINDLESS_TEXTURES";
+    }
+    else
+    {
+      // fallback for platforms without bindless textures: texture maps are packed
+      // as layers into a pair of 2D array textures (color and data); texture IDs
+      // are packed as (class << 16) | layer, the number of uploaded layers is
+      // checked at run-time via textureSize()
+      aPrefixString += TCollection_AsciiString (
+        "\nuniform sampler2DArray uColorTextures;\n"
+        "uniform sampler2DArray uDataTextures;\n"
+        "vec4 rtSampleTexture (in int theId, in vec2 theUV)\n"
+        "{\n"
+        "  if (theId < 0) { return vec4 (1.0); }\n"
+        "  int aClass = theId >> 16;\n"
+        "  int aLayer = theId & 0xFFFF;\n"
+        "  if (aClass == 0)\n"
+        "  {\n"
+        "    if (aLayer < textureSize (uColorTextures, 0).z)\n"
+        "    {\n"
+        "      return textureLod (uColorTextures, vec3 (theUV, float (aLayer)), 0.0);\n"
+        "    }\n"
+        "  }\n"
+        "  else\n"
+        "  {\n"
+        "    if (aLayer < textureSize (uDataTextures, 0).z)\n"
+        "    {\n"
+        "      return textureLod (uDataTextures, vec3 (theUV, float (aLayer)), 0.0);\n"
+        "    }\n"
+        "  }\n"
+        "  return vec4 (1.0);\n"
+        "}\n");
+    }
   }
 
   if (myRaytraceParameters.GlobalIllumination) // path tracing activated
@@ -1387,22 +1768,46 @@ Standard_Boolean OpenGl_View::initRaytraceResources (const Standard_Integer theS
 
     const bool isZeroToOneDepth = myCaps->useZeroToOneDepth
                                && myWorkspace->GetGlContext()->arbClipControl;
+    const bool aUseTextures = myRaytraceGeometry.HasTextures();
+    const bool aUseBindlessTextures = myRenderParams.ToUseBindlessTextures
+                                   && theGlContext->arbTexBindless != NULL;
+    const Standard_Integer aNbTextureLayers = aUseTextures
+      ? Max (myRaytraceGeometry.NbTextureLayers (0), myRaytraceGeometry.NbTextureLayers (1))
+      : 0;
+    const Standard_Integer aNbTextureSamplers = aUseTextures
+      ? rtNbTextureSamplers (theGlContext, aNbTextureLayers, aUseBindlessTextures)
+      : 0;
     if (isZeroToOneDepth                           != myRaytraceParameters.IsZeroToOneDepth
      || myRenderParams.RaytracingDepth             != myRaytraceParameters.NbBounces
      || myRenderParams.IsTransparentShadowEnabled  != myRaytraceParameters.TransparentShadows
      || myRenderParams.IsGlobalIlluminationEnabled != myRaytraceParameters.GlobalIllumination
      || myRenderParams.TwoSidedBsdfModels          != myRaytraceParameters.TwoSidedBsdfModels
-     || myRaytraceGeometry.HasTextures()           != myRaytraceParameters.UseBindlessTextures
+     || aUseTextures                               != myRaytraceParameters.UseTextures
+     || aUseBindlessTextures                       != myRaytraceParameters.UseBindlessTextures
+     || aNbTextureSamplers                         != myRaytraceParameters.NbTextureSamplers
      || myRenderParams.ToIgnoreNormalMapInRayTracing != myRaytraceParameters.ToIgnoreNormalMap)
     {
-      myRaytraceParameters.IsZeroToOneDepth    = isZeroToOneDepth;
-      myRaytraceParameters.NbBounces           = myRenderParams.RaytracingDepth;
-      myRaytraceParameters.TransparentShadows  = myRenderParams.IsTransparentShadowEnabled;
-      myRaytraceParameters.GlobalIllumination  = myRenderParams.IsGlobalIlluminationEnabled;
-      myRaytraceParameters.TwoSidedBsdfModels  = myRenderParams.TwoSidedBsdfModels;
-      myRaytraceParameters.UseBindlessTextures = myRaytraceGeometry.HasTextures();
+      myRaytraceParameters.IsZeroToOneDepth      = isZeroToOneDepth;
+      myRaytraceParameters.NbBounces             = myRenderParams.RaytracingDepth;
+      myRaytraceParameters.TransparentShadows    = myRenderParams.IsTransparentShadowEnabled;
+      myRaytraceParameters.GlobalIllumination    = myRenderParams.IsGlobalIlluminationEnabled;
+      myRaytraceParameters.TwoSidedBsdfModels    = myRenderParams.TwoSidedBsdfModels;
+      myRaytraceParameters.UseTextures           = aUseTextures;
+      myRaytraceParameters.UseBindlessTextures   = aUseBindlessTextures;
+      myRaytraceParameters.NbTextureSamplers     = aNbTextureSamplers;
       myRaytraceParameters.ToIgnoreNormalMap     = myRenderParams.ToIgnoreNormalMapInRayTracing;
       aToRebuildShaders = Standard_True;
+      if (aUseTextures
+       && aNbTextureLayers > aNbTextureSamplers
+       && !myIsRaytraceWarnTextures)
+      {
+        myIsRaytraceWarnTextures = Standard_True;
+        TCollection_AsciiString aMsg = TCollection_AsciiString (
+          "Ray-tracing: only ") + aNbTextureSamplers + " of " + aNbTextureLayers +
+          " texture maps will be used due to platform limits";
+        theGlContext->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_PERFORMANCE, 0, GL_DEBUG_SEVERITY_MEDIUM,
+                                   aMsg.ToCString());
+      }
     }
 
     if (myRenderParams.AdaptiveScreenSampling       != myRaytraceParameters.AdaptiveScreenSampling
@@ -1693,6 +2098,10 @@ Standard_Boolean OpenGl_View::initRaytraceResources (const Standard_Integer theS
         "uRaytraceMaterialTexture", OpenGl_RT_RaytraceMaterialTexture);
       aShaderProgram->SetSampler (theGlContext,
         "uRaytraceLightSrcTexture", OpenGl_RT_RaytraceLightSrcTexture);
+      aShaderProgram->SetSampler (theGlContext,
+        "uColorTextures", OpenGl_RT_RaytraceMaterialMapsBase);
+      aShaderProgram->SetSampler (theGlContext,
+        "uDataTextures", OpenGl_RT_RaytraceDataMapsTexture);
 
       if (anIndex == 1)
       {
@@ -1744,7 +2153,9 @@ Standard_Boolean OpenGl_View::initRaytraceResources (const Standard_Integer theS
         aShaderProgram->GetUniformLocation (theGlContext, "uSamples");
 
       myUniformLocations[anIndex][OpenGl_RT_uTexSamplersArray] =
-        aShaderProgram->GetUniformLocation (theGlContext, "uTextureSamplers");
+        aShaderProgram->GetUniformLocation (theGlContext, "uColorTextureSamplers");
+      myUniformLocations[anIndex][OpenGl_RT_uDataTexSamplersArray] =
+        aShaderProgram->GetUniformLocation (theGlContext, "uDataTextureSamplers");
 
       myUniformLocations[anIndex][OpenGl_RT_uShadowsEnabled] =
         aShaderProgram->GetUniformLocation (theGlContext, "uShadowsEnabled");
@@ -1815,6 +2226,12 @@ Standard_Boolean OpenGl_View::initRaytraceResources (const Standard_Integer theS
 
     myOutImageProgram->SetSampler (theGlContext,
       "uDepthTexture", OpenGl_RT_RaytraceDepthTexture);
+
+    myOutImageProgram->SetSampler (theGlContext,
+      "uColorTextures", OpenGl_RT_RaytraceMaterialMapsBase);
+
+    myOutImageProgram->SetSampler (theGlContext,
+      "uDataTextures", OpenGl_RT_RaytraceDataMapsTexture);
 
     theGlContext->BindProgram (NULL);
   }
@@ -1895,6 +2312,11 @@ void OpenGl_View::releaseRaytraceResources (const Handle(OpenGl_Context)& theGlC
 
     nullifyResource (theGlContext, myRaytraceLightSrcTexture);
     nullifyResource (theGlContext, myRaytraceMaterialTexture);
+
+    nullifyResource (theGlContext, myRaytraceColorTexture);
+    nullifyResource (theGlContext, myRaytraceDataTexture);
+    myRaytraceTexArraySignatures[0].clear();
+    myRaytraceTexArraySignatures[1].clear();
 
     myRaytraceGeometry.ReleaseResources (theGlContext);
 
@@ -2718,13 +3140,24 @@ Standard_Boolean OpenGl_View::setUniformState (const Standard_Integer        the
       myRaytraceLightSrcTexture->Width2D());
   }
 
-  // Set array of 64-bit texture handles
-  if (theGlContext->arbTexBindless != NULL && myRaytraceGeometry.HasTextures())
+  // Set arrays of 64-bit texture handles
+  if (myRaytraceParameters.UseBindlessTextures
+   && myRaytraceGeometry.HasTextures())
   {
-    const std::vector<GLuint64>& aTextures = myRaytraceGeometry.TextureHandles();
+    for (Standard_Integer aClassIter = 0; aClassIter < 2; ++aClassIter)
+    {
+      const std::vector<GLuint64>& aTextures = myRaytraceGeometry.TextureHandles (aClassIter);
+      if (aTextures.empty())
+      {
+        continue;
+      }
 
-    theProgram->SetUniform (theGlContext, myUniformLocations[theProgramId][OpenGl_RT_uTexSamplersArray],
-      static_cast<GLsizei> (aTextures.size()), reinterpret_cast<const OpenGl_Vec2u*> (&aTextures.front()));
+      theProgram->SetUniform (theGlContext,
+        myUniformLocations[theProgramId][aClassIter == 0 ? OpenGl_RT_uTexSamplersArray : OpenGl_RT_uDataTexSamplersArray],
+        static_cast<GLsizei> (Min (static_cast<GLsizei> (aTextures.size()),
+                                   static_cast<GLsizei> (myRaytraceParameters.NbTextureSamplers))),
+        reinterpret_cast<const OpenGl_Vec2u*> (&aTextures.front()));
+    }
   }
 
   // Set background colors (only vertical gradient background supported)
@@ -2806,6 +3239,57 @@ Standard_Boolean OpenGl_View::setUniformState (const Standard_Integer        the
 }
 
 // =======================================================================
+// function : updateRaytraceTextureArrays
+// purpose  : Packs texture maps into 2D array textures
+//            (fallback for platforms without bindless textures)
+// =======================================================================
+bool OpenGl_View::updateRaytraceTextureArrays (const Handle(OpenGl_Context)& theGlContext)
+{
+  const OpenGl_TextureFormat aColorArrayFormat = OpenGl_TextureFormat::FindSizedFormat (theGlContext, GL_SRGB8_ALPHA8);
+  const OpenGl_TextureFormat aDataArrayFormat  = OpenGl_TextureFormat::FindSizedFormat (theGlContext, GL_RGBA8);
+  if (!aColorArrayFormat.IsValid()
+   || !aDataArrayFormat.IsValid())
+  {
+    return false;
+  }
+
+  for (Standard_Integer aClassIter = 0; aClassIter < 2; ++aClassIter)
+  {
+    const std::vector<Handle(Graphic3d_TextureRoot)>& aLayers = myRaytraceGeometry.TextureLayers (aClassIter);
+    // re-pack only when the set of texture layers or their sources has changed
+    std::vector<Standard_Size> aSignature;
+    aSignature.reserve (2 * aLayers.size());
+    for (Standard_Integer aLayerIter = 0; aLayerIter < Standard_Integer (aLayers.size()); ++aLayerIter)
+    {
+      aSignature.push_back (reinterpret_cast<Standard_Size> (aLayers[aLayerIter].get()));
+      aSignature.push_back (Standard_Size (aLayers[aLayerIter]->Revision()));
+    }
+    if (aLayers.empty())
+    {
+      aSignature.push_back (0); // single white layer
+    }
+    if (aSignature == myRaytraceTexArraySignatures[aClassIter])
+    {
+      continue;
+    }
+
+    Handle(OpenGl_Texture)& anArrayTexture = aClassIter == 0 ? myRaytraceColorTexture : myRaytraceDataTexture;
+    if (anArrayTexture.IsNull())
+    {
+      anArrayTexture = new OpenGl_Texture();
+    }
+    if (!rtPack2DArrayTexture (theGlContext, aLayers,
+                               aClassIter == 0 ? aColorArrayFormat : aDataArrayFormat,
+                               anArrayTexture))
+    {
+      return false;
+    }
+    myRaytraceTexArraySignatures[aClassIter].swap (aSignature);
+  }
+  return true;
+}
+
+// =======================================================================
 // function : bindRaytraceTextures
 // purpose  : Binds ray-trace textures to corresponding texture units
 // =======================================================================
@@ -2851,6 +3335,23 @@ void OpenGl_View::bindRaytraceTextures (const Handle(OpenGl_Context)& theGlConte
   mySceneTransformTexture  ->BindTexture (theGlContext, OpenGl_RT_SceneTransformTexture);
   myRaytraceMaterialTexture->BindTexture (theGlContext, OpenGl_RT_RaytraceMaterialTexture);
   myRaytraceLightSrcTexture->BindTexture (theGlContext, OpenGl_RT_RaytraceLightSrcTexture);
+
+  // bind texture maps as 2D array textures (fallback for platforms without bindless textures)
+  if (myRaytraceParameters.UseTextures
+   && !myRaytraceParameters.UseBindlessTextures
+   && myRaytraceGeometry.HasTextures())
+  {
+    if (!myRaytraceColorTexture.IsNull()
+     && myRaytraceColorTexture->IsValid())
+    {
+      myRaytraceColorTexture->Bind (theGlContext, OpenGl_RT_RaytraceMaterialMapsBase);
+    }
+    if (!myRaytraceDataTexture.IsNull()
+     && myRaytraceDataTexture->IsValid())
+    {
+      myRaytraceDataTexture->Bind (theGlContext, OpenGl_RT_RaytraceDataMapsTexture);
+    }
+  }
 }
 
 // =======================================================================
@@ -2869,6 +3370,21 @@ void OpenGl_View::unbindRaytraceTextures (const Handle(OpenGl_Context)& theGlCon
   mySceneTransformTexture  ->UnbindTexture (theGlContext, OpenGl_RT_SceneTransformTexture);
   myRaytraceMaterialTexture->UnbindTexture (theGlContext, OpenGl_RT_RaytraceMaterialTexture);
   myRaytraceLightSrcTexture->UnbindTexture (theGlContext, OpenGl_RT_RaytraceLightSrcTexture);
+
+  // unbind texture maps bound as 2D array textures (fallback for platforms without bindless textures)
+  if (myRaytraceParameters.UseTextures
+   && !myRaytraceParameters.UseBindlessTextures
+   && myRaytraceGeometry.HasTextures())
+  {
+    if (!myRaytraceColorTexture.IsNull())
+    {
+      myRaytraceColorTexture->Unbind (theGlContext, OpenGl_RT_RaytraceMaterialMapsBase);
+    }
+    if (!myRaytraceDataTexture.IsNull())
+    {
+      myRaytraceDataTexture->Unbind (theGlContext, OpenGl_RT_RaytraceDataMapsTexture);
+    }
+  }
 
   theGlContext->core15fwd->glActiveTexture (GL_TEXTURE0);
 }
@@ -3221,6 +3737,14 @@ Standard_Boolean OpenGl_View::raytrace (const Standard_Integer        theSizeX,
 {
   if (!initRaytraceResources (theSizeX, theSizeY, theGlContext))
   {
+    return Standard_False;
+  }
+
+  if (myRaytraceParameters.UseTextures
+   && !myRaytraceParameters.UseBindlessTextures // pack texture maps into 2D array textures
+   && !updateRaytraceTextureArrays (theGlContext))
+  {
+    Message::SendTrace() << "Error: Failed to pack texture maps into 2D arrays";
     return Standard_False;
   }
 

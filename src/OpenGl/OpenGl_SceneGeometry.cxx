@@ -389,7 +389,7 @@ Standard_Boolean OpenGl_RaytraceGeometry::AcquireTextures (const Handle(OpenGl_C
   Standard_Integer aTexIter = 0;
   for (NCollection_Vector<Handle(OpenGl_Texture)>::Iterator aTexSrcIter (myTextures); aTexSrcIter.More(); aTexSrcIter.Next(), ++aTexIter)
   {
-    GLuint64& aHandle = myTextureHandles[aTexIter];
+    GLuint64& aHandle = myClassTextureHandles[myTextureClasses[aTexIter]][myTextureClassIndices[aTexIter]];
     const Handle(OpenGl_Texture)& aTexture = aTexSrcIter.Value();
     if (!aTexture->Sampler()->IsValid()
      || !aTexture->Sampler()->IsImmutable())
@@ -398,6 +398,8 @@ Standard_Boolean OpenGl_RaytraceGeometry::AcquireTextures (const Handle(OpenGl_C
       aHandle = GLuint64(-1); // specs do not define value for invalid handle, set -1 to initialize something
       if (!aTexture->InitSamplerObject (theContext))
       {
+        theContext->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_MEDIUM,
+                                 TCollection_AsciiString ("Error: Failed to create sampler for OpenGL texture ") + aTexture->ResourceId());
         continue;
       }
 
@@ -408,7 +410,8 @@ Standard_Boolean OpenGl_RaytraceGeometry::AcquireTextures (const Handle(OpenGl_C
       {
         theContext->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
                                  TCollection_AsciiString ("Error: Failed to get 64-bit handle of OpenGL texture ") + OpenGl_Context::FormatGlError (anErr));
-        myTextureHandles.clear();
+        myClassTextureHandles[0].clear();
+        myClassTextureHandles[1].clear();
         return Standard_False;
       }
     }
@@ -437,15 +440,22 @@ Standard_Boolean OpenGl_RaytraceGeometry::ReleaseTextures (const Handle(OpenGl_C
     return Standard_True;
   }
 
-  for (size_t aTexIter = 0; aTexIter < myTextureHandles.size(); ++aTexIter)
+  for (Standard_Integer aClassIter = 0; aClassIter < 2; ++aClassIter)
   {
-    theContext->arbTexBindless->glMakeTextureHandleNonResidentARB (myTextureHandles[aTexIter]);
-    const GLenum anErr = theContext->core11fwd->glGetError();
-    if (anErr != GL_NO_ERROR)
+    for (size_t aTexIter = 0; aTexIter < myClassTextureHandles[aClassIter].size(); ++aTexIter)
     {
-      theContext->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
-                               TCollection_AsciiString("Error: Failed to make OpenGL texture non-resident ") + OpenGl_Context::FormatGlError (anErr));
-      return Standard_False;
+      if (myClassTextureHandles[aClassIter][aTexIter] == GLuint64(-1))
+      {
+        continue; // handle has never been created (texture without registered source)
+      }
+      theContext->arbTexBindless->glMakeTextureHandleNonResidentARB (myClassTextureHandles[aClassIter][aTexIter]);
+      const GLenum anErr = theContext->core11fwd->glGetError();
+      if (anErr != GL_NO_ERROR)
+      {
+        theContext->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
+                                 TCollection_AsciiString("Error: Failed to make OpenGL texture non-resident ") + OpenGl_Context::FormatGlError (anErr));
+        return Standard_False;
+      }
     }
   }
 
@@ -456,7 +466,8 @@ Standard_Boolean OpenGl_RaytraceGeometry::ReleaseTextures (const Handle(OpenGl_C
 // function : AddTexture
 // purpose  : Adds new OpenGL texture to the scene and returns its index
 // =======================================================================
-Standard_Integer OpenGl_RaytraceGeometry::AddTexture (const Handle(OpenGl_Texture)& theTexture)
+Standard_Integer OpenGl_RaytraceGeometry::AddTexture (const Handle(OpenGl_Texture)& theTexture,
+                                                      Standard_Integer              theClassId)
 {
   if (theTexture->TextureId() == OpenGl_Texture::NO_TEXTURE)
   {
@@ -468,15 +479,44 @@ Standard_Integer OpenGl_RaytraceGeometry::AddTexture (const Handle(OpenGl_Textur
 
   if (anIter == myTextures.end())
   {
-    if (myTextures.Size() >= MAX_TEX_NUMBER)
+    Standard_Integer aNbSameClass = 0;
+    for (size_t aClassIter = 0; aClassIter < myTextureClasses.size(); ++aClassIter)
     {
-      return -1;
+      aNbSameClass += myTextureClasses[aClassIter] == theClassId ? 1 : 0;
     }
 
     myTextures.Append (theTexture);
+    myTextureClasses.push_back (theClassId);
+    myTextureClassIndices.push_back (aNbSameClass);
   }
 
   return static_cast<Standard_Integer> (anIter - myTextures.begin());
+}
+
+// =======================================================================
+// function : AddTextureLayer
+// purpose  : Adds new texture map source to the scene and returns packed texture id
+// =======================================================================
+Standard_Integer OpenGl_RaytraceGeometry::AddTextureLayer (const Graphic3d_TextureRoot* theRoot,
+                                                           Standard_Integer             theClassId)
+{
+  if (theRoot == NULL)
+  {
+    return -1;
+  }
+
+  std::map<const Graphic3d_TextureRoot*, Standard_Integer>::const_iterator anIter = myTextureMap.find (theRoot);
+  if (anIter != myTextureMap.end())
+  {
+    return anIter->second;
+  }
+
+  Standard_Integer aClassId = theClassId < 0 || theClassId > 1 ? 1 : theClassId;
+  const Standard_Integer aLayer = static_cast<Standard_Integer> (myTextureLayers[aClassId].size());
+  myTextureLayers[aClassId].push_back (theRoot);
+  const Standard_Integer aPackedId = (aClassId << 16) | aLayer;
+  myTextureMap[theRoot] = aPackedId;
+  return aPackedId;
 }
 
 // =======================================================================
@@ -490,13 +530,15 @@ Standard_Boolean OpenGl_RaytraceGeometry::UpdateTextureHandles (const Handle(Ope
     return Standard_False;
   }
 
-  myTextureHandles.clear();
-  myTextureHandles.resize (myTextures.Size());
+  myClassTextureHandles[0].clear();
+  myClassTextureHandles[1].clear();
+  myClassTextureHandles[0].resize (myTextureLayers[0].size(), GLuint64(-1));
+  myClassTextureHandles[1].resize (myTextureLayers[1].size(), GLuint64(-1));
 
   Standard_Integer aTexIter = 0;
   for (NCollection_Vector<Handle(OpenGl_Texture)>::Iterator aTexSrcIter (myTextures); aTexSrcIter.More(); aTexSrcIter.Next(), ++aTexIter)
   {
-    GLuint64& aHandle = myTextureHandles[aTexIter];
+    GLuint64& aHandle = myClassTextureHandles[myTextureClasses[aTexIter]][myTextureClassIndices[aTexIter]];
     aHandle = GLuint64(-1); // specs do not define value for invalid handle, set -1 to initialize something
 
     const Handle(OpenGl_Texture)& aTexture = aTexSrcIter.Value();
@@ -513,7 +555,8 @@ Standard_Boolean OpenGl_RaytraceGeometry::UpdateTextureHandles (const Handle(Ope
     {
       theContext->PushMessage (GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 0, GL_DEBUG_SEVERITY_HIGH,
                                TCollection_AsciiString ("Error: Failed to get 64-bit handle of OpenGL texture ") + OpenGl_Context::FormatGlError(anErr));
-      myTextureHandles.clear();
+      myClassTextureHandles[0].clear();
+      myClassTextureHandles[1].clear();
       return Standard_False;
     }
   }

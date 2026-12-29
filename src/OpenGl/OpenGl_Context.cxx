@@ -203,6 +203,7 @@ OpenGl_Context::OpenGl_Context (const Handle(OpenGl_Caps)& theCaps)
   myMaxTexDim  (1024),
   myMaxTexCombined (1),
   myMaxTexUnitsFFP (1),
+  myMaxTexArrayLayers (0),
   myMaxDumpSizeX (1024),
   myMaxDumpSizeY (1024),
   myMaxClipPlanes (6),
@@ -1411,6 +1412,10 @@ void OpenGl_Context::init (const Standard_Boolean theIsCoreProfile)
   {
     core11fwd->glGetIntegerv (GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &myMaxTexCombined);
   }
+  if (IsGlGreaterEqual (3, 0))
+  {
+    core11fwd->glGetIntegerv (GL_MAX_ARRAY_TEXTURE_LAYERS, &myMaxTexArrayLayers);
+  }
   mySpriteTexUnit = myMaxTexCombined >= 2
                   ? Graphic3d_TextureUnit_PointSprite
                   : Graphic3d_TextureUnit_0;
@@ -1489,7 +1494,10 @@ void OpenGl_Context::init (const Standard_Boolean theIsCoreProfile)
     // older versions are limited to the 2D-texture fallback requiring float color buffers
     myHasRayTracing = IsGlGreaterEqual(3, 2)
                    || (IsGlGreaterEqual(3, 0) && hasFloatBuffer != OpenGl_FeatureNotAvailable);
-    myHasRayTracingTextures = myHasRayTracingAdaptiveSampling = myHasRayTracingAdaptiveSamplingAtomic = false;
+    // texturing in ray tracing is supported through regular samplers
+    // on platforms without GL_ARB_bindless_texture
+    myHasRayTracingTextures = myHasRayTracing;
+    myHasRayTracingAdaptiveSampling = myHasRayTracingAdaptiveSamplingAtomic = false;
   }
   else
   {
@@ -1499,8 +1507,8 @@ void OpenGl_Context::init (const Standard_Boolean theIsCoreProfile)
                    && arbFBOBlit  != NULL;
 
     // check whether textures in ray tracing mode are supported
-    myHasRayTracingTextures = myHasRayTracing
-                           && arbTexBindless != NULL;
+    // (without bindless textures, an array of regular samplers is used)
+    myHasRayTracingTextures = myHasRayTracing;
 
     // check whether adaptive screen sampling in ray tracing mode is supported
     myHasRayTracingAdaptiveSampling = myHasRayTracing

@@ -5,7 +5,7 @@
   #extension GL_NV_shader_atomic_float : require
 #endif
 
-#ifdef USE_TEXTURES
+#ifdef THE_RAYTRACE_BINDLESS_TEXTURES
   #extension GL_ARB_bindless_texture : require
 #endif
 
@@ -194,9 +194,23 @@ uniform float uSceneRadius;
 //! Scene epsilon to prevent self-intersections.
 uniform float uSceneEpsilon;
 
-#ifdef USE_TEXTURES
-  //! Unique 64-bit handles of OpenGL textures.
-  uniform uvec2 uTextureSamplers[MAX_TEX_NUMBER];
+#ifdef THE_RAYTRACE_BINDLESS_TEXTURES
+  //! Unique 64-bit handles of OpenGL textures (two texture classes).
+  uniform uvec2 uColorTextureSamplers[MAX_TEX_NUMBER];
+  uniform uvec2 uDataTextureSamplers[MAX_TEX_NUMBER];
+  //! Samples scene texture by its packed id (class in high word, layer in low word;
+  //! fallback path without bindless textures comes from the shader prefix).
+  vec4 rtSampleTexture (in int theId, in vec2 theUV)
+  {
+    if (theId >= 0 && (theId & 0xFFFF) < MAX_TEX_NUMBER)
+    {
+      uvec2 aHandle = (theId >> 16) == 0
+                    ? uColorTextureSamplers[theId & 0xFFFF]
+                    : uDataTextureSamplers[theId & 0xFFFF];
+      return textureLod (sampler2D (aHandle), theUV, 0.0);
+    }
+    return vec4 (1.0);
+  }
 #endif
 
 #ifdef ADAPTIVE_SAMPLING
@@ -1203,8 +1217,7 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
       aTexCoord.st = vec2 (dot (aTrsfRow1, aTexCoord),
                            dot (aTrsfRow2, aTexCoord));
 
-      vec4 aTexColor = textureLod (
-        sampler2D (uTextureSamplers[int(aDiffuse.w)]), aTexCoord.st, 0.f);
+      vec4 aTexColor = rtSampleTexture (int (aDiffuse.w), aTexCoord.st);
 
       aDiffuse.rgb *= aTexColor.rgb;
       aAmbient.rgb *= aTexColor.rgb;

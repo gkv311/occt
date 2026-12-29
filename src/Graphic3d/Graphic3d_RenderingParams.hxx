@@ -128,6 +128,7 @@ public:
     IsTransparentShadowEnabled  (Standard_False),
     UseEnvironmentMapBackground (Standard_False),
     ToIgnoreNormalMapInRayTracing (Standard_False),
+    ToUseBindlessTextures (Standard_True),
     CoherentPathTracingMode     (Standard_False),
     AdaptiveScreenSampling      (Standard_False),
     AdaptiveScreenSamplingAtomic(Standard_False),
@@ -237,6 +238,9 @@ public: //! @name Ray-Tracing/Path-Tracing parameters
   Standard_Boolean                  IsTransparentShadowEnabled;  //!< enables/disables light propagation through transparent media, False by default
   Standard_Boolean                  UseEnvironmentMapBackground; //!< enables/disables environment map background
   Standard_Boolean                  ToIgnoreNormalMapInRayTracing; //!< enables/disables normal map ignoring during path tracing; FALSE by default
+  Standard_Boolean                  ToUseBindlessTextures;       //!< enables/disables usage of bindless textures in ray-tracing mode;
+                                                                 //!  when disabled, regular texture samplers are used as a fallback (also used on platforms without GL_ARB_bindless_texture);
+                                                                 //!  TRUE by default
   Standard_Boolean                  CoherentPathTracingMode;     //!< enables/disables 'coherent' tracing mode (single RNG seed within 16x16 image blocks)
   Standard_Boolean                  AdaptiveScreenSampling;      //!< enables/disables adaptive screen sampling mode for path tracing, FALSE by default
   Standard_Boolean                  AdaptiveScreenSamplingAtomic;//!< enables/disables usage of atomic float operations within adaptive screen sampling, FALSE by default

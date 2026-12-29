@@ -1,0 +1,58 @@
+puts "========"
+puts "Ray Tracing - texturing with bindless textures explicitly disabled"
+puts "========"
+
+pload MODELING VISUALIZATION
+
+box b 1 1 1
+vclear
+vclose ALL
+vinit View1 w=512 h=512
+vrenderparams -rasterization
+vsetdispmode 1
+vbackground -gradient B4C8FF B4B4B4 -gradientMode VERTICAL
+
+vdisplay b
+vtexture b 2 -setFilter nearest
+vsetcolor b WHITE
+
+vfront
+vfit
+vzoom 0.7
+vlight -clear
+vlight -add ambient -intensity 8
+
+# rasterization reference
+vdump ${imagedir}/${casename}_raster.png
+checkcolor 256 180 0.14412848651409149 0.14412848651409149 0.34670409560203552
+checkcolor 170 150 0.22696588933467865 0.22696588933467865 0.479320228099823
+if { ${stat} != 1 } {
+   puts "Error : bad color (case 1)"
+}
+
+# ray-tracing with bindless textures (platform default)
+vrenderparams -raytrace -raydepth 3
+vdump ${imagedir}/${casename}_rt_bindless_auto.png
+checkcolor 256 180 0.14412848651409149 0.14412848651409149 0.34670409560203552
+if { ${stat} != 1 } {
+   puts "Error : bad color (case 2)"
+}
+
+# ray-tracing with bindless textures explicitly disabled (fallback samplers)
+vrenderparams -bindlessTex off
+vdump ${imagedir}/${casename}_rt_bindless_off.png
+checkcolor 256 180 0.14412848651409149 0.14412848651409149 0.34670409560203552
+checkcolor 170 150 0.22696588933467865 0.22696588933467865 0.479320228099823
+checkcolor 40 40 0.45641106367111206 0.56471163034439087 0.95597350597381592
+checkcolor 40 480 0.45641106367111206 0.46207705140113831 0.49102088809013367
+if { ${stat} != 1 } {
+   puts "Error : bad color (case 3)"
+}
+
+# ray-tracing with bindless textures re-enabled
+vrenderparams -bindlessTex on
+vdump ${imagedir}/${casename}_rt_bindless_on.png
+checkcolor 256 180 0.14412848651409149 0.14412848651409149 0.34670409560203552
+if { ${stat} != 1 } {
+   puts "Error : bad color (case 4)"
+}

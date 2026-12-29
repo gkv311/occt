@@ -19,9 +19,12 @@
 #include <BVH_Geometry.hxx>
 #include <BVH_Triangulation.hxx>
 #include <BVH_BinnedBuilder.hxx>
+#include <Graphic3d_TextureRoot.hxx>
 #include <NCollection_StdAllocator.hxx>
 #include <OpenGl_Texture.hxx>
 #include <OpenGl_Sampler.hxx>
+
+#include <map>
 
 class  OpenGl_Element;
 struct OpenGl_ElementNode;
@@ -177,12 +180,6 @@ public:
   //! Value of invalid offset to return in case of errors.
   static const Standard_Integer INVALID_OFFSET = -1;
 
-  //! Maximum number of textures used in ray-tracing shaders.
-  //! This is not restriction of the solution implemented, but
-  //! rather the reasonable limit of the number of textures in
-  //! various applications (can be increased if needed).
-  static const Standard_Integer MAX_TEX_NUMBER = 32;
-
 public:
 
   //! Array of properties of light sources.
@@ -222,6 +219,13 @@ public:
     Materials.swap (anEmptyMaterials);
 
     myTextures.Clear();
+    myTextureClasses.clear();
+    myTextureClassIndices.clear();
+    myClassTextureHandles[0].clear();
+    myClassTextureHandles[1].clear();
+    myTextureMap.clear();
+    myTextureLayers[0].clear();
+    myTextureLayers[1].clear();
   }
 
   //! Clears ray-tracing geometry.
@@ -260,11 +264,41 @@ public: //! @name methods related to texture management
   //! Checks if scene contains textured objects.
   Standard_Boolean HasTextures() const
   {
-    return !myTextures.IsEmpty();
+    return !myTextures.IsEmpty()
+        || !myTextureMap.empty();
+  }
+
+  //! Returns number of textures in the scene.
+  Standard_Integer NbTextures() const
+  {
+    return myTextures.Size();
+  }
+
+  //! Returns number of texture map layers of given class (0 - color, 1 - data).
+  Standard_Integer NbTextureLayers (Standard_Integer theClassId) const
+  {
+    return static_cast<Standard_Integer> (myTextureLayers[theClassId].size());
+  }
+
+  //! Returns texture map sources of given class (0 - color, 1 - data).
+  const std::vector<Handle(Graphic3d_TextureRoot)>& TextureLayers (Standard_Integer theClassId) const
+  {
+    return myTextureLayers[theClassId];
+  }
+
+  //! Returns scene texture by its index (NULL when index is out of range).
+  const Handle(OpenGl_Texture)& Texture (Standard_Integer theIndex) const
+  {
+    return myTextures.Value (theIndex);
   }
 
   //! Adds new OpenGL texture to the scene and returns its index.
-  Standard_EXPORT Standard_Integer AddTexture (const Handle(OpenGl_Texture)& theTexture);
+  Standard_EXPORT Standard_Integer AddTexture (const Handle(OpenGl_Texture)& theTexture,
+                                               Standard_Integer              theClassId);
+
+  //! Adds new texture map source to the scene and returns packed texture id ((class << 16) | layer).
+  Standard_EXPORT Standard_Integer AddTextureLayer (const Graphic3d_TextureRoot* theRoot,
+                                                    Standard_Integer             theClassId);
 
   //! Updates unique 64-bit texture handles to use in shaders.
   Standard_EXPORT Standard_Boolean UpdateTextureHandles (const Handle(OpenGl_Context)& theContext);
@@ -275,10 +309,10 @@ public: //! @name methods related to texture management
   //! Makes the OpenGL texture handles non-resident (must be called after using).
   Standard_EXPORT Standard_Boolean ReleaseTextures (const Handle(OpenGl_Context)& theContext) const;
 
-  //! Returns array of texture handles.
-  const std::vector<GLuint64>& TextureHandles() const
+  //! Returns array of texture handles of given class (0 - color, 1 - data).
+  const std::vector<GLuint64>& TextureHandles (Standard_Integer theClassId) const
   {
-    return myTextureHandles;
+    return myClassTextureHandles[theClassId];
   }
 
   //! Releases OpenGL resources.
@@ -304,7 +338,12 @@ public: //! @name auxiliary methods
 protected:
 
   NCollection_Vector<Handle(OpenGl_Texture)> myTextures;           //!< Array of texture maps shared between rendered objects
-  std::vector<GLuint64>                      myTextureHandles;     //!< Array of unique 64-bit texture handles obtained from OpenGL
+  std::vector<Standard_Integer>              myTextureClasses;     //!< Class id (0 - color, 1 - data) per texture in myTextures
+  std::vector<Standard_Integer>              myTextureClassIndices; //!< Class-local index per texture in myTextures
+  std::vector<GLuint64>                      myClassTextureHandles[2]; //!< Array of unique 64-bit texture handles per class obtained from OpenGL
+  std::map<const Graphic3d_TextureRoot*, Standard_Integer>
+                                             myTextureMap;         //!< Packed texture id per texture map source
+  std::vector<Handle(Graphic3d_TextureRoot)> myTextureLayers[2];   //!< Texture map sources per class (0 - color, 1 - data)
   Standard_Integer                           myTopLevelTreeDepth;  //!< Depth of high-level scene BVH from last build
   Standard_Integer                           myBotLevelTreeDepth;  //!< Maximum depth of bottom-level scene BVHs from last build
 

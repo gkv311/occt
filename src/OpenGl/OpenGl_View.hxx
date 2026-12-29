@@ -30,6 +30,7 @@
 
 #include <map>
 #include <set>
+#include <vector>
 
 class OpenGl_BackgroundArray;
 class OpenGl_DepthPeeling;
@@ -592,6 +593,7 @@ protected: //! @name data types related to ray-tracing
     OpenGl_RT_uEnvMapEnabled,
     OpenGl_RT_uEnvMapForBack,
     OpenGl_RT_uTexSamplersArray,
+    OpenGl_RT_uDataTexSamplersArray,
     OpenGl_RT_uBlockedRngEnabled,
 
     // size of render window
@@ -716,8 +718,15 @@ protected: //! @name data types related to ray-tracing
     //! Enables/disables global illumination (GI) effects.
     Standard_Boolean GlobalIllumination;
 
-    //! Enables/disables the use of OpenGL bindless textures.
+    //! Enables/disables texturing in ray-tracing mode.
+    Standard_Boolean UseTextures;
+
+    //! Effective value of Graphic3d_RenderingParams::ToUseBindlessTextures
+    //! taking into account extension availability.
     Standard_Boolean UseBindlessTextures;
+
+    //! Number of texture samplers passed to ray-tracing shaders.
+    Standard_Integer NbTextureSamplers;
 
     //! Enables/disables two-sided BSDF models instead of one-sided.
     Standard_Boolean TwoSidedBsdfModels;
@@ -753,7 +762,9 @@ protected: //! @name data types related to ray-tracing
       IsZeroToOneDepth       (Standard_False),
       TransparentShadows     (Standard_False),
       GlobalIllumination     (Standard_False),
+      UseTextures            (Standard_False),
       UseBindlessTextures    (Standard_False),
+      NbTextureSamplers      (0),
       TwoSidedBsdfModels     (Standard_False),
       AdaptiveScreenSampling (Standard_False),
       AdaptiveScreenSamplingAtomic (Standard_False),
@@ -906,6 +917,9 @@ protected: //! @name methods related to ray-tracing
                                           const Standard_Integer        theSizeY,
                                           const Handle(OpenGl_Context)& theGlContext);
 
+  //! Packs texture maps into 2D array textures (fallback for platforms without bindless textures).
+  bool updateRaytraceTextureArrays (const Handle(OpenGl_Context)& theGlContext);
+
   //! Generates viewing rays for corners of screen quad.
   //! (ray tracing; path tracing for orthographic camera)
   void updateCamera (const OpenGl_Mat4& theOrientation,
@@ -978,8 +992,11 @@ protected: //! @name fields related to ray-tracing
   //! Is ray-tracing geometry data valid?
   Standard_Boolean myIsRaytraceDataValid;
 
-  //! True if warning about missing extension GL_ARB_bindless_texture has been displayed.
+  //! True if warning about number of texture maps exceeding platform limits has been displayed.
   Standard_Boolean myIsRaytraceWarnTextures;
+
+  //! Signature of texture layers packed into 2D array textures to skip re-packing of unchanged textures.
+  std::vector<Standard_Size> myRaytraceTexArraySignatures[2];
 
   //! 3D scene geometry data for ray-tracing.
   OpenGl_RaytraceGeometry myRaytraceGeometry;
@@ -1062,6 +1079,11 @@ protected: //! @name fields related to ray-tracing
   //! Texture containing amount of extra per-tile samples (2 textures are used in stereo mode).
   //! Used if adaptive screen sampling is activated.
   Handle(OpenGl_Texture) myRaytraceTileSamplesTexture[2];
+
+  //! 2D array texture packing color (sRGB-decoded) texture maps (fallback for platforms without bindless textures).
+  Handle(OpenGl_Texture) myRaytraceColorTexture;
+  //! 2D array texture packing data (linear values) texture maps (fallback for platforms without bindless textures).
+  Handle(OpenGl_Texture) myRaytraceDataTexture;
 
   //! Vertex buffer (VBO) for drawing dummy quad.
   OpenGl_VertexBuffer myRaytraceScreenQuad;

@@ -12314,6 +12314,7 @@ static Standard_Integer VRenderParams (Draw_Interpretor& theDI,
     theDI << "iss:            " << (aParams.AdaptiveScreenSampling      ? "on" : "off") << "\n";
     theDI << "iss debug:      " << (aParams.ShowSamplingTiles           ? "on" : "off") << "\n";
     theDI << "two-sided BSDF: " << (aParams.TwoSidedBsdfModels          ? "on" : "off") << "\n";
+    theDI << "bindless textures: " << (aParams.ToUseBindlessTextures     ? "on" : "off") << "\n";
     theDI << "max radiance:   " <<  aParams.RadianceClampingValue                       << "\n";
     theDI << "nb tiles (iss): " <<  aParams.NbRayTracingTiles                           << "\n";
     theDI << "tile size (iss):" <<  aParams.RayTracingTileSize << "x" << aParams.RayTracingTileSize << "\n";
@@ -13119,6 +13120,23 @@ static Standard_Integer VRenderParams (Draw_Interpretor& theDI,
         --anArgIter;
       }
       aParams.TwoSidedBsdfModels = toEnable;
+    }
+    else if (aFlag == "-bindlesstex"
+          || aFlag == "-bindlesstextures")
+    {
+      if (toPrint)
+      {
+        theDI << (aParams.ToUseBindlessTextures ? "on" : "off") << " ";
+        continue;
+      }
+
+      Standard_Boolean toEnable = Standard_True;
+      if (++anArgIter < theArgNb
+        && !Draw::ParseOnOff (theArgVec[anArgIter], toEnable))
+      {
+        --anArgIter;
+      }
+      aParams.ToUseBindlessTextures = toEnable;
     }
     else if (aFlag == "-shademodel"
           || aFlag == "-shadingmodel"
@@ -16259,7 +16277,7 @@ vrenderparams [-rayTrace] [-rayDepth {0..10}=3] [-reflections {on|off}=off]
               [-gi {on|off}=off] [-brng {on|off}=off]
               [-iss {on|off}=off] [-tileSize {1..4096}=32] [-nbTiles {64..1024}=256]
               [-ignoreNormalMap {on|off}=off] [-twoSide {on|off}=off]
-              [-maxRad {value>0}=30.0]
+              [-bindlessTex {on|off}=on] [-maxRad {value>0}=30.0]
               [-aperture {value>=0}=0.0] [-focal {value>=0.0}=1.0]
               [-exposure value=0.0] [-whitePoint value=1.0] [-toneMapping {disabled|filmic}=disabled]
  -rayTrace     Enables  GPU ray-tracing.
@@ -16271,6 +16289,8 @@ vrenderparams [-rayTrace] [-rayDepth {0..10}=3] [-reflections {on|off}=off]
  -env          Enables/disables environment map background.
  -ignoreNormalMap Enables/disables normal map ignoring during path tracing.
  -twoSide      Enables/disables two-sided BSDF models (PT mode).
+ -bindlessTex  Enables/disables usage of bindless textures in ray-tracing mode;
+               on by default, regular samplers are used as a fallback when disabled.
  -iss          Enables/disables adaptive screen sampling (PT mode).
  -maxRad       Value used for clamping radiance estimation (PT mode).
  -tileSize     Specifies   size of screen tiles in ISS mode (32 by default).
