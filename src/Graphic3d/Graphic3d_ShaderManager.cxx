@@ -53,13 +53,15 @@ namespace
 
 #define EOL "\n"
 
-//! Compute TexCoord value in Vertex Shader
+//! Compute TexCoord value in Vertex Shader.
+//! Texture translation is applied only to the origin vertex of an infinite capping plane quad
+//! (with zero occTexCoord.w) to be reconstructed correctly by projective interpolation on other fragments.
 const char THE_VARY_TexCoord_Trsf[] =
   EOL"  float aRotSin = occTextureTrsf_RotationSin();"
   EOL"  float aRotCos = occTextureTrsf_RotationCos();"
   EOL"  vec2  aTex2   = vec2 (occTexCoord.x * aRotCos - occTexCoord.y * aRotSin,"
   EOL"                        occTexCoord.x * aRotSin + occTexCoord.y * aRotCos);"
-  EOL"  aTex2 = (aTex2 + occTextureTrsf_Translation()) * occTextureTrsf_Scale();"
+  EOL"  aTex2 = (aTex2 + occTextureTrsf_Translation() * occTexCoord.w) * occTextureTrsf_Scale();"
   EOL"  TexCoord = vec4(aTex2, occTexCoord.zw);";
 
 //! Auxiliary function to flip gl_PointCoord vertically
