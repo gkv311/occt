@@ -3392,6 +3392,7 @@ static Standard_Integer VAspects (Draw_Interpretor& theDI,
 
     Handle(Prs3d_Drawer)           aDrawer = aPrs->Attributes();
     Handle(AIS_ColoredShape) aColoredPrs;
+    Handle(Graphic3d_ViewAffinity) aViewAffinity;
     Standard_Boolean toDisplay = Standard_False;
     Standard_Boolean toRedisplay = Standard_False;
     if (aChanges.Length() > 1 || aChangeSet->ToSetVisibility == 1)
@@ -3411,6 +3412,7 @@ static Standard_Integer VAspects (Draw_Interpretor& theDI,
           aColoredPrs->SetDisplayMode (aShapePrs->DisplayMode());
         }
         aColoredPrs->SetLocalTransformation (aShapePrs->LocalTransformation());
+        aViewAffinity = new Graphic3d_ViewAffinity(*aShapePrs->ViewAffinity()); // copy affinity by value
         aCtx->Remove (aShapePrs, Standard_False);
         GetMapOfAIS().UnBind2 (aName);
         GetMapOfAIS().Bind (aColoredPrs, aName);
@@ -3518,6 +3520,8 @@ static Standard_Integer VAspects (Draw_Interpretor& theDI,
       if (toDisplay)
       {
         aCtx->Display (aPrs, Standard_False);
+        if (!aViewAffinity.IsNull())
+          *aPrs->ViewAffinity() = *aViewAffinity;
       }
       if (toRedisplay)
       {
