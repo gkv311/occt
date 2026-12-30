@@ -1221,6 +1221,7 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
 
       aDiffuse.rgb *= aTexColor.rgb;
       aAmbient.rgb *= aTexColor.rgb;
+      aSpecular.rgb *= aTexColor.rgb;
 
       // keep refractive index untouched (Z component)
       aOpacity.xy = vec2 (aTexColor.w * aOpacity.x, 1.0f - aTexColor.w * aOpacity.x);
@@ -1231,8 +1232,7 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
 
     float aGeomFactor = dot (aNormal, theRay.Direct);
 
-    aResult.xyz += aWeight.xyz * aOpacity.x * (
-      uGlobalAmbient.xyz * aAmbient * max (abs (aGeomFactor), 0.5f) + aEmission);
+    aResult.xyz += aWeight.xyz * aOpacity.x * (uGlobalAmbient.xyz * aAmbient + aEmission);
 
     vec3 aSidedNormal = mix (aNormal, -aNormal, step (0.0f, aGeomFactor));
 
@@ -1272,10 +1272,11 @@ vec4 Radiance (in SRay theRay, in vec3 theInverse)
         {
           vec3 aIntensity = min (UNIT, vec3 (RT_FETCH_LIGHTSRC (LIGHT_PWR (aLightIdx))));
 
-          float aRdotV = dot (reflect (aLight.xyz, aSidedNormal), theRay.Direct);
+          vec3 aHalf = normalize (aLight.xyz - theRay.Direct);
+          float aNdotH = max (0.f, dot (aSidedNormal, aHalf));
 
           aResult.xyz += aWeight.xyz * (aOpacity.x * aVisibility) * aIntensity *
-            (aDiffuse.xyz * aLdotN + aSpecular.xyz * pow (max (0.f, aRdotV), aSpecular.w));
+            (aDiffuse.xyz * aLdotN + aSpecular.xyz * pow (aNdotH, aSpecular.w));
         }
       }
     }
