@@ -220,7 +220,11 @@ void OSD_MemInfo::Update()
     };
 
     myCounters[MemHeapUsage] = 0;
+  #if defined(MI_MALLOC_VERSION) && (MI_MALLOC_VERSION >= 3000)
+    mi_heap_t* aDefHeap = mi_heap_main();
+  #else
     const mi_heap_t* aDefHeap = mi_heap_get_default();
+  #endif
     mi_heap_visit_blocks(aDefHeap, false, &MiVisitor::visitor, &myCounters[MemHeapUsage]);
   }
 #else
